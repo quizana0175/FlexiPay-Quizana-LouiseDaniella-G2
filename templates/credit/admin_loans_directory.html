@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Loans & Drawdowns Directory | FlexiPay Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Purchase Loans & Drawdown Registry</h1>
+            <p class="text-xs text-slate-500 mt-1">Audit and filter all financed orders across merchants, tenures, and repayment progress.</p>
+        </div>
+        <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+            Total Matches: {{ total_count }} Loan(s)
+        </span>
+    </div>
+
+    <!-- Filter Form -->
+    <form method="GET" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+            <div class="lg:col-span-2">
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Search Keyword</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                    </span>
+                    <input type="text" name="q" value="{{ query }}" placeholder="Search ref #, borrower, merchant, order #..." class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs">
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Tenure</label>
+                <select name="tenure" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+                    <option value="">All Tenures</option>
+                    <option value="1" {% if tenure_filter == '1' %}selected{% endif %}>1 Month (0% Promo)</option>
+                    <option value="3" {% if tenure_filter == '3' %}selected{% endif %}>3 Months (2.5%)</option>
+                    <option value="6" {% if tenure_filter == '6' %}selected{% endif %}>6 Months (3.0%)</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Loan Status</label>
+                <select name="status" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+                    <option value="">All Statuses</option>
+                    <option value="ACTIVE" {% if status_filter == 'ACTIVE' %}selected{% endif %}>Active / Ongoing</option>
+                    <option value="COMPLETED" {% if status_filter == 'COMPLETED' %}selected{% endif %}>Fully Settled</option>
+                    <option value="DEFAULTED" {% if status_filter == 'DEFAULTED' %}selected{% endif %}>Delinquent / Overdue</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Financing Category</label>
+                <select name="category" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+                    <option value="">All Categories</option>
+                    {% for c in categories %}
+                        <option value="{{ c.id }}" {% if category_filter == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+            <a href="{% url 'admin_loans_directory' %}" class="text-xs text-slate-400 hover:text-slate-600 font-semibold">
+                Reset Filters
+            </a>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-md shadow-brand-500/20 transition flex items-center">
+                <i data-lucide="filter" class="w-3.5 h-3.5 mr-1.5"></i> Apply Filters
+            </button>
+        </div>
+    </form>
+
+    <!-- Loans Registry Table -->
+    <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="py-3.5 px-4">Loan Ref #</th>
+                        <th class="py-3.5 px-4">Borrower</th>
+                        <th class="py-3.5 px-4">Merchant & Order</th>
+                        <th class="py-3.5 px-4 text-center">Tenure</th>
+                        <th class="py-3.5 px-4 text-right">Drawn Amount</th>
+                        <th class="py-3.5 px-4 text-right">Total Payable</th>
+                        <th class="py-3.5 px-4 text-right">Paid</th>
+                        <th class="py-3.5 px-4 text-center">Status</th>
+                        <th class="py-3.5 px-4 text-right">Amortization</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-medium">
+                    {% for loan in loans %}
+                        <tr class="hover:bg-slate-50/50 transition">
+                            <td class="py-4 px-4 font-mono font-bold text-slate-900">
+                                <a href="{% url 'loan_detail' loan.reference_number %}" class="hover:text-brand-600">{{ loan.reference_number }}</a>
+                                <div class="text-[10px] text-slate-400 font-sans">{{ loan.created_at|date:"M d, Y" }}</div>
+                            </td>
+                            <td class="py-4 px-4">
+                                <div class="font-bold text-slate-800">{{ loan.borrower.get_full_name|default:loan.borrower.username }}</div>
+                                <div class="text-[11px] text-slate-400 font-mono">@{{ loan.borrower.username }}</div>
+                            </td>
+                            <td class="py-4 px-4">
+                                <div class="font-bold text-slate-800">{{ loan.merchant_name }}</div>
+                                <div class="text-[11px] text-slate-500 line-clamp-1">{{ loan.item_description }}</div>
+                            </td>
+                            <td class="py-4 px-4 text-center font-bold text-slate-800">{{ loan.tenure_months }} Mo</td>
+                            <td class="py-4 px-4 text-right font-black text-slate-900">₱{{ loan.purchase_amount|intcomma }}</td>
+                            <td class="py-4 px-4 text-right">₱{{ loan.total_payable_amount|intcomma }}</td>
+                            <td class="py-4 px-4 text-right font-bold text-emerald-600">₱{{ loan.total_paid|intcomma }}</td>
+                            <td class="py-4 px-4 text-center">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ loan.status_badge_class }}">
+                                    {{ loan.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="py-4 px-4 text-right">
+                                <a href="{% url 'loan_detail' loan.reference_number %}" class="text-brand-600 hover:underline font-bold">
+                                    Schedule &rarr;
+                                </a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="9" class="py-8 text-center text-slate-400">No purchase loans found matching filter criteria.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,174 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}My Profile | FlexiPay{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    
+    <!-- Header with Action -->
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">User Profile</h1>
+            <p class="text-xs text-slate-500 mt-1">Manage your personal credentials, contact details, and KYC status</p>
+        </div>
+        <a href="{% url 'profile_edit' %}" class="inline-flex items-center px-4 py-2.5 rounded-xl font-bold text-xs text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 transition">
+            <i data-lucide="edit-3" class="w-4 h-4 mr-1.5"></i>
+            Edit Profile Details
+        </a>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-8 mt-8">
+        
+        <!-- Left: Avatar & High-Level Badges -->
+        <div class="md:col-span-4 space-y-6">
+            <div class="bg-white rounded-3xl p-6 border border-slate-200 text-center shadow-sm">
+                <div class="relative w-28 h-28 mx-auto mb-4">
+                    {% if profile_user.profile_photo %}
+                        <img src="{{ profile_user.profile_photo.url }}" alt="{{ profile_user.username }}" class="w-full h-full rounded-full object-cover border-4 border-slate-100 shadow">
+                    {% else %}
+                        <div class="w-full h-full rounded-full bg-slate-100 border-4 border-slate-50 flex items-center justify-center text-slate-500 text-3xl font-extrabold uppercase">
+                            {{ profile_user.first_name|default:profile_user.username|slice:":2" }}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <h2 class="text-lg font-bold text-slate-900">{{ profile_user.first_name }} {{ profile_user.last_name }}</h2>
+                <p class="text-xs text-slate-500 font-mono">@{{ profile_user.username }}</p>
+
+                <div class="mt-4 flex flex-wrap justify-center gap-2">
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold {{ profile_user.kyc_badge_class }} border">
+                        <i data-lucide="shield" class="w-3.5 h-3.5 mr-1"></i>
+                        KYC: {{ profile_user.get_kyc_status_display }}
+                    </span>
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {{ profile_user.get_role_display }}
+                    </span>
+                </div>
+
+                {% if profile_user.is_borrower %}
+                    <div class="mt-6 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-left">
+                        <div class="flex items-center justify-between text-xs text-slate-500 font-medium mb-1">
+                            <span>Repayment Score</span>
+                            <span class="font-bold {{ profile_user.score_color_class }}">{{ profile_user.score_rating_label }}</span>
+                        </div>
+                        <div class="text-2xl font-black {{ profile_user.score_color_class }}">{{ profile_user.repayment_score }} <span class="text-xs text-slate-400 font-normal">/ 850</span></div>
+                        <div class="w-full bg-slate-200 h-2 rounded-full mt-2 overflow-hidden">
+                            <div class="bg-brand-600 h-full rounded-full" style="width: {% widthratio profile_user.repayment_score 850 100 %}%;"></div>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Right: Information Dossier -->
+        <div class="md:col-span-8 space-y-6">
+            
+            <!-- Contact & Personal Details Card -->
+            <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 pb-2 border-b border-slate-100 flex items-center">
+                    <i data-lucide="user" class="w-4 h-4 mr-1.5 text-brand-600"></i>
+                    Personal & Contact Details
+                </h3>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Email Address</span>
+                        <span class="font-semibold text-slate-900">{{ profile_user.email }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Mobile Number</span>
+                        <span class="font-semibold text-slate-900">{{ profile_user.phone_number|default:"Not provided" }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Date of Birth</span>
+                        <span class="font-semibold text-slate-900">{{ profile_user.date_of_birth|date:"F d, Y"|default:"Not provided" }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Account Member Since</span>
+                        <span class="font-semibold text-slate-900">{{ profile_user.date_joined|date:"F d, Y" }}</span>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <span class="text-slate-400 block mb-0.5">Residential Address</span>
+                        <span class="font-semibold text-slate-900">{{ profile_user.address|default:"Not provided" }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Employment & KYC Verification Card -->
+            <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 pb-2 border-b border-slate-100 flex items-center">
+                    <i data-lucide="briefcase" class="w-4 h-4 mr-1.5 text-brand-600"></i>
+                    Employment & KYC Verification
+                </h3>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Employment Status</span>
+                        <span class="font-semibold text-slate-900">{{ profile_user.get_employment_status_display }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Employer / Business Name</span>
+                        <span class="font-semibold text-slate-900">{{ profile_user.employer_name|default:"Self / Unspecified" }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Monthly Declared Income</span>
+                        <span class="font-bold text-slate-900">₱{{ profile_user.monthly_income|intcomma }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Government ID Type</span>
+                        <span class="font-semibold text-slate-900">{{ profile_user.get_id_type_display }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">ID Number</span>
+                        <span class="font-mono font-semibold text-slate-900">{{ profile_user.id_number|default:"Not registered" }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">ID Document File</span>
+                        {% if profile_user.id_document %}
+                            <a href="{{ profile_user.id_document.url }}" target="_blank" class="text-brand-600 hover:underline font-semibold flex items-center">
+                                <i data-lucide="file-text" class="w-3.5 h-3.5 mr-1"></i>
+                                View Uploaded Document
+                            </a>
+                        {% else %}
+                            <span class="text-slate-400">No document attached</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Credit Line Summary (If Borrower) -->
+            {% if credit_line %}
+                <div class="bg-gradient-to-tr from-brand-950 via-brand-900 to-brand-800 text-white rounded-3xl p-6 sm:p-8 shadow-lg border border-brand-700">
+                    <div class="flex items-center justify-between pb-4 border-b border-brand-700/60">
+                        <div>
+                            <span class="text-xs uppercase tracking-wider text-brand-300 font-semibold">Assigned Revolving Credit Line</span>
+                            <h4 class="text-xl font-extrabold text-white">Tier: {{ credit_line.get_credit_tier_display }}</h4>
+                        </div>
+                        <span class="px-3 py-1 rounded-full text-xs font-bold {{ credit_line.status_badge_class }}">
+                            {{ credit_line.get_status_display }}
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-4 mt-6 text-center">
+                        <div>
+                            <span class="text-xs text-brand-200 block">Total Approved Limit</span>
+                            <span class="text-lg sm:text-2xl font-black text-white">₱{{ credit_line.credit_limit|intcomma }}</span>
+                        </div>
+                        <div>
+                            <span class="text-xs text-brand-200 block">Utilized (Outstanding)</span>
+                            <span class="text-lg sm:text-2xl font-black text-amber-300">₱{{ credit_line.utilized_balance|intcomma }}</span>
+                        </div>
+                        <div>
+                            <span class="text-xs text-brand-200 block">Available Headroom</span>
+                            <span class="text-lg sm:text-2xl font-black text-brand-300">₱{{ credit_line.available_credit|intcomma }}</span>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+
+        </div>
+
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Repayments Ledger | FlexiPay Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Collections & Repayments Ledger</h1>
+            <p class="text-xs text-slate-500 mt-1">Audit log of all settled installment payments, penalty allocations, and credit balance restorals.</p>
+        </div>
+
+        <div class="flex items-center space-x-3">
+            <span class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-black text-emerald-800">
+                Filtered Total: ₱{{ total_amount|intcomma }}
+            </span>
+            <a href="{% url 'export_collections_csv' %}" class="inline-flex items-center px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow transition">
+                <i data-lucide="download" class="w-4 h-4 mr-1.5"></i> Export CSV
+            </a>
+        </div>
+    </div>
+
+    <!-- Filter Form -->
+    <form method="GET" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div class="lg:col-span-2">
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Search Receipt or Borrower</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                    </span>
+                    <input type="text" name="q" value="{{ query }}" placeholder="Search receipt ref, GCash ref ID, borrower name..." class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs">
+                </div>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Payment Method</label>
+                <select name="method" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+                    <option value="">All Payment Methods</option>
+                    <option value="GCASH" {% if method_filter == 'GCASH' %}selected{% endif %}>GCash E-Wallet</option>
+                    <option value="MAYA" {% if method_filter == 'MAYA' %}selected{% endif %}>Maya (PayMaya)</option>
+                    <option value="BANK_TRANSFER" {% if method_filter == 'BANK_TRANSFER' %}selected{% endif %}>Bank Transfer</option>
+                    <option value="DEBIT_CARD" {% if method_filter == 'DEBIT_CARD' %}selected{% endif %}>Debit Card</option>
+                    <option value="OVER_THE_COUNTER" {% if method_filter == 'OVER_THE_COUNTER' %}selected{% endif %}>Over-The-Counter</option>
+                </select>
+            </div>
+
+            <div class="flex items-end space-x-2">
+                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-md shadow-brand-500/20 transition flex items-center justify-center">
+                    <i data-lucide="filter" class="w-3.5 h-3.5 mr-1.5"></i> Filter Ledger
+                </button>
+                <a href="{% url 'admin_repayments_ledger' %}" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition">
+                    Reset
+                </a>
+            </div>
+        </div>
+    </form>
+
+    <!-- Table -->
+    <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="py-3.5 px-4">Receipt Ref #</th>
+                        <th class="py-3.5 px-4">Timestamp</th>
+                        <th class="py-3.5 px-4">Borrower</th>
+                        <th class="py-3.5 px-4">Loan Ref</th>
+                        <th class="py-3.5 px-4">Channel</th>
+                        <th class="py-3.5 px-4">External Ref ID</th>
+                        <th class="py-3.5 px-4 text-right">Principal</th>
+                        <th class="py-3.5 px-4 text-right">Interest/Fee</th>
+                        <th class="py-3.5 px-4 text-right">Penalty</th>
+                        <th class="py-3.5 px-4 text-right">Total Paid</th>
+                        <th class="py-3.5 px-4 text-center">Receipt</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-medium">
+                    {% for p in payments %}
+                        <tr class="hover:bg-slate-50/50 transition">
+                            <td class="py-4 px-4 font-mono font-bold text-slate-900">{{ p.reference_number }}</td>
+                            <td class="py-4 px-4 whitespace-nowrap">{{ p.payment_date|date:"Y-m-d H:i" }}</td>
+                            <td class="py-4 px-4">
+                                <div class="font-bold text-slate-800">{{ p.borrower.get_full_name|default:p.borrower.username }}</div>
+                                <div class="text-[10px] text-slate-400 font-mono">@{{ p.borrower.username }}</div>
+                            </td>
+                            <td class="py-4 px-4 font-mono">
+                                <a href="{% url 'loan_detail' p.installment.loan.reference_number %}" class="hover:text-brand-600 font-bold">
+                                    {{ p.installment.loan.reference_number }}
+                                </a>
+                                <div class="text-[10px] text-slate-400 font-sans">Inst #{{ p.installment.installment_number }}</div>
+                            </td>
+                            <td class="py-4 px-4">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 whitespace-nowrap">
+                                    {{ p.get_payment_method_display }}
+                                </span>
+                            </td>
+                            <td class="py-4 px-4 font-mono text-[11px] text-slate-500">{{ p.payment_reference }}</td>
+                            <td class="py-4 px-4 text-right font-bold text-emerald-600">₱{{ p.principal_allocated|intcomma }}</td>
+                            <td class="py-4 px-4 text-right">₱{{ p.interest_allocated|intcomma }}</td>
+                            <td class="py-4 px-4 text-right {% if p.penalty_allocated > 0 %}text-rose-600 font-bold{% else %}text-slate-400{% endif %}">
+                                ₱{{ p.penalty_allocated|intcomma }}
+                            </td>
+                            <td class="py-4 px-4 text-right font-black text-slate-900 text-sm">₱{{ p.amount_paid|intcomma }}</td>
+                            <td class="py-4 px-4 text-center">
+                                <a href="{% url 'receipt_detail' p.reference_number %}" class="text-brand-600 hover:text-brand-800 font-bold">
+                                    Print
+                                </a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="11" class="py-8 text-center text-slate-400">No payment transactions recorded.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

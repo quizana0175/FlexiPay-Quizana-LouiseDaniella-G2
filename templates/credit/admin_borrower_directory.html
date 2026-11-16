@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Borrower Directory | FlexiPay Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Borrower Accounts & Credit Directory</h1>
+            <p class="text-xs text-slate-500 mt-1">Multi-field query tools across consumer profiles, KYC verification, and revolving credit limits.</p>
+        </div>
+        <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+            Total Matches: {{ total_count }} Account(s)
+        </span>
+    </div>
+
+    <!-- Dynamic Multi-Field Search & Filter Box -->
+    <form method="GET" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+            
+            <!-- Keyword Query -->
+            <div class="lg:col-span-2">
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Search Keyword</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                    </span>
+                    <input type="text" name="q" value="{{ query }}" placeholder="Search by name, email, phone, ID #..." class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-xs">
+                </div>
+            </div>
+
+            <!-- KYC Status Filter -->
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">KYC Status</label>
+                <select name="kyc_status" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+                    <option value="">All KYC Statuses</option>
+                    <option value="PENDING" {% if kyc_filter == 'PENDING' %}selected{% endif %}>Pending Review</option>
+                    <option value="VERIFIED" {% if kyc_filter == 'VERIFIED' %}selected{% endif %}>Verified</option>
+                    <option value="REJECTED" {% if kyc_filter == 'REJECTED' %}selected{% endif %}>Rejected</option>
+                </select>
+            </div>
+
+            <!-- Credit Line Status Filter -->
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Credit Standing</label>
+                <select name="credit_status" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+                    <option value="">All Standings</option>
+                    <option value="ACTIVE" {% if credit_status_filter == 'ACTIVE' %}selected{% endif %}>Active / Good</option>
+                    <option value="UNDER_REVIEW" {% if credit_status_filter == 'UNDER_REVIEW' %}selected{% endif %}>Under Review</option>
+                    <option value="SUSPENDED" {% if credit_status_filter == 'SUSPENDED' %}selected{% endif %}>Suspended</option>
+                    <option value="FROZEN" {% if credit_status_filter == 'FROZEN' %}selected{% endif %}>Frozen</option>
+                </select>
+            </div>
+
+            <!-- Delinquency Filter -->
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Delinquency Level</label>
+                <select name="delinquency" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+                    <option value="">All Accounts</option>
+                    <option value="CURRENT" {% if delinquency_filter == 'CURRENT' %}selected{% endif %}>On-Time (No Overdue)</option>
+                    <option value="DELINQUENT" {% if delinquency_filter == 'DELINQUENT' %}selected{% endif %}>Delinquent / Overdue</option>
+                </select>
+            </div>
+
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+            <a href="{% url 'admin_borrower_directory' %}" class="text-xs text-slate-400 hover:text-slate-600 font-semibold">
+                Reset All Filters
+            </a>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-md shadow-brand-500/20 transition flex items-center">
+                <i data-lucide="filter" class="w-3.5 h-3.5 mr-1.5"></i> Apply Filters
+            </button>
+        </div>
+    </form>
+
+    <!-- Borrowers Data Table -->
+    <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="py-3.5 px-4">Borrower Profile</th>
+                        <th class="py-3.5 px-4">KYC Status</th>
+                        <th class="py-3.5 px-4">Employment & Income</th>
+                        <th class="py-3.5 px-4 text-right">Credit Ceiling</th>
+                        <th class="py-3.5 px-4 text-right">Utilized (Drawn)</th>
+                        <th class="py-3.5 px-4 text-right">Available Limit</th>
+                        <th class="py-3.5 px-4 text-center">Score</th>
+                        <th class="py-3.5 px-4 text-center">Standing</th>
+                        <th class="py-3.5 px-4 text-right">Dossier</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-medium">
+                    {% for b in borrowers %}
+                        <tr class="hover:bg-slate-50/50 transition">
+                            <td class="py-4 px-4">
+                                <div class="font-bold text-slate-900 text-sm">{{ b.get_full_name|default:b.username }}</div>
+                                <div class="text-[11px] text-slate-400 font-mono">@{{ b.username }} &bull; {{ b.email }}</div>
+                            </td>
+                            <td class="py-4 px-4">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ b.kyc_badge_class }} border">
+                                    {{ b.get_kyc_status_display }}
+                                </span>
+                            </td>
+                            <td class="py-4 px-4">
+                                <div class="font-semibold text-slate-800">{{ b.get_employment_status_display }}</div>
+                                <div class="text-[11px] text-slate-400">Income: ₱{{ b.monthly_income|intcomma }}</div>
+                            </td>
+                            <td class="py-4 px-4 text-right font-black text-slate-900">
+                                ₱{{ b.credit_line.credit_limit|intcomma|default:"0.00" }}
+                            </td>
+                            <td class="py-4 px-4 text-right font-bold text-amber-600">
+                                ₱{{ b.credit_line.utilized_balance|intcomma|default:"0.00" }}
+                            </td>
+                            <td class="py-4 px-4 text-right font-black text-emerald-600">
+                                ₱{{ b.credit_line.available_credit|intcomma|default:"0.00" }}
+                            </td>
+                            <td class="py-4 px-4 text-center">
+                                <span class="font-black {{ b.score_color_class }}">{{ b.repayment_score }}</span>
+                            </td>
+                            <td class="py-4 px-4 text-center">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ b.credit_line.status_badge_class|default:'bg-gray-100 text-gray-700' }}">
+                                    {{ b.credit_line.get_status_display|default:"Unassigned" }}
+                                </span>
+                            </td>
+                            <td class="py-4 px-4 text-right">
+                                <a href="{% url 'admin_borrower_detail' b.id %}" class="inline-flex items-center px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-700 font-bold text-xs transition">
+                                    Manage <i data-lucide="chevron-right" class="w-3.5 h-3.5 ml-1"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="9" class="py-8 text-center text-slate-400">
+                                No borrower records matching your filter parameters.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,235 @@
+{% load static %}
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}FlexiPay | Consumer Credit Line & Installment Financing{% endblock %}</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            200: '#bbf7d0',
+                            300: '#86efac',
+                            400: '#4ade80',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            800: '#166534',
+                            900: '#14532d',
+                            950: '#052e16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            body {
+                background: white !important;
+            }
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="flex flex-col min-h-full text-slate-800 antialiased selection:bg-brand-600 selection:text-white">
+
+    <!-- Top Navigation Bar -->
+    <header class="no-print sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-brand-100 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                
+                <!-- Logo & Brand -->
+                <div class="flex items-center space-x-3">
+                    <a href="{% if user.is_authenticated %}{% url 'dashboard_redirect' %}{% else %}{% url 'home' %}{% endif %}" class="flex items-center space-x-2.5 group">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-950 via-brand-800 to-brand-600 flex items-center justify-center text-white shadow-md shadow-brand-700/25 group-hover:scale-105 transition duration-150">
+                            <i data-lucide="credit-card" class="w-5 h-5 text-brand-200"></i>
+                        </div>
+                        <div>
+                            <span class="text-xl font-bold bg-gradient-to-r from-brand-950 via-brand-900 to-brand-700 bg-clip-text text-transparent">FlexiPay</span>
+                            <span class="hidden sm:inline-block ml-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-brand-800 border border-brand-200">BNPL Credit</span>
+                        </div>
+                    </a>
+
+                    <!-- Navigation Links for Logged-In Users -->
+                    {% if user.is_authenticated %}
+                        <nav class="hidden md:flex items-center space-x-1 ml-6 border-l border-slate-200 pl-6 text-sm font-medium">
+                            {% if user.is_credit_admin %}
+                                <a href="{% url 'admin_dashboard' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'admin_dashboard' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    Dashboard
+                                </a>
+                                <a href="{% url 'admin_borrower_directory' %}" class="px-3 py-2 rounded-lg {% if 'borrower' in request.resolver_match.url_name %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    Borrowers
+                                </a>
+                                <a href="{% url 'admin_loans_directory' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'admin_loans_directory' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    Loans & Drawdowns
+                                </a>
+                                <a href="{% url 'admin_repayments_ledger' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'admin_repayments_ledger' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    Collections Ledger
+                                </a>
+                                <a href="{% url 'admin_financial_reports' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'admin_financial_reports' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    Financial Reports
+                                </a>
+                            {% else %}
+                                <a href="{% url 'borrower_dashboard' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'borrower_dashboard' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    Credit Dashboard
+                                </a>
+                                <a href="{% url 'drawdown_create' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'drawdown_create' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    Apply Financing
+                                </a>
+                                <a href="{% url 'borrower_loans_list' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'borrower_loans_list' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    My Loans
+                                </a>
+                                <a href="{% url 'borrower_payment_history' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'borrower_payment_history' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    Payment History
+                                </a>
+                            {% endif %}
+                        </nav>
+                    {% endif %}
+                </div>
+
+                <!-- Right Action Buttons / User Menu -->
+                <div class="flex items-center space-x-3">
+                    {% if user.is_authenticated %}
+                        
+                        <!-- Real-time Credit Limit Badge for Borrowers -->
+                        {% if user.is_borrower and nav_credit_line %}
+                            <div class="hidden sm:flex items-center space-x-2 bg-brand-50 border border-brand-200 px-3 py-1.5 rounded-full">
+                                <span class="w-2 h-2 rounded-full bg-brand-500 animate-pulse"></span>
+                                <span class="text-xs font-semibold text-brand-900">
+                                    ₱{{ nav_available_credit|intcomma }} Available
+                                </span>
+                            </div>
+                        {% endif %}
+
+                        <!-- Role Pill -->
+                        <span class="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {% if user.is_credit_admin %}bg-brand-950 text-brand-200 border border-brand-800{% else %}bg-brand-100 text-brand-900 border border-brand-300{% endif %}">
+                            <i data-lucide="{% if user.is_credit_admin %}shield-check{% else %}user{% endif %}" class="w-3 h-3 mr-1"></i>
+                            {{ user.get_role_display }}
+                        </span>
+
+                        <!-- User Profile Link -->
+                        <a href="{% url 'profile' %}" class="flex items-center space-x-2 text-sm text-slate-700 hover:text-brand-900 font-medium px-2 py-1.5 rounded-lg hover:bg-brand-50/60">
+                            {% if user.profile_photo %}
+                                <img src="{{ user.profile_photo.url }}" alt="{{ user.username }}" class="w-8 h-8 rounded-full object-cover border border-brand-200">
+                            {% else %}
+                                <div class="w-8 h-8 rounded-full bg-brand-100 border border-brand-200 flex items-center justify-center text-brand-800 font-semibold text-xs uppercase">
+                                    {{ user.first_name|default:user.username|slice:":2" }}
+                                </div>
+                            {% endif %}
+                            <span class="hidden sm:inline-block font-semibold">{{ user.first_name|default:user.username }}</span>
+                        </a>
+
+                        <!-- Logout Button -->
+                        <a href="{% url 'logout' %}" class="inline-flex items-center justify-center p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition duration-150" title="Log Out">
+                            <i data-lucide="log-out" class="w-5 h-5"></i>
+                        </a>
+
+                    {% else %}
+                        <!-- Public Links -->
+                        <a href="{% url 'login' %}" class="text-sm font-semibold text-slate-700 hover:text-brand-700 px-3 py-2 rounded-lg transition">
+                            Log In
+                        </a>
+                        <a href="{% url 'register' %}" class="inline-flex items-center justify-center px-4 py-2 rounded-xl text-sm font-semibold text-white bg-brand-700 hover:bg-brand-800 shadow-md shadow-brand-700/20 hover:shadow-lg transition">
+                            Apply for Credit
+                            <i data-lucide="arrow-right" class="w-4 h-4 ml-1.5"></i>
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Nav Bar if Logged In -->
+        {% if user.is_authenticated %}
+            <div class="md:hidden border-t border-slate-200 px-4 py-2 flex items-center space-x-2 overflow-x-auto text-xs font-semibold text-slate-600">
+                {% if user.is_credit_admin %}
+                    <a href="{% url 'admin_dashboard' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-800">Dashboard</a>
+                    <a href="{% url 'admin_borrower_directory' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Borrowers</a>
+                    <a href="{% url 'admin_loans_directory' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Loans</a>
+                    <a href="{% url 'admin_repayments_ledger' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Collections</a>
+                    <a href="{% url 'admin_financial_reports' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Reports</a>
+                {% else %}
+                    <a href="{% url 'borrower_dashboard' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-800">Credit Dashboard</a>
+                    <a href="{% url 'drawdown_create' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Apply Financing</a>
+                    <a href="{% url 'borrower_loans_list' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">My Loans</a>
+                    <a href="{% url 'borrower_payment_history' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Payments</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    </header>
+
+    <!-- Global Messages / Alerts -->
+    {% if messages %}
+        <div class="no-print max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4">
+            {% for message in messages %}
+                <div class="flex items-center justify-between p-4 mb-3 rounded-xl border text-sm font-medium shadow-sm {{ message.tags }}" role="alert">
+                    <div class="flex items-center space-x-3">
+                        <i data-lucide="{% if 'success' in message.tags %}check-circle-2{% elif 'error' in message.tags %}alert-circle{% elif 'warning' in message.tags %}alert-triangle{% else %}info{% endif %}" class="w-5 h-5 flex-shrink-0"></i>
+                        <span>{{ message }}</span>
+                    </div>
+                    <button type="button" onclick="this.parentElement.remove()" class="text-current opacity-70 hover:opacity-100 p-1">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <!-- Main Content Area -->
+    <main class="flex-grow">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="no-print bg-white border-t border-brand-100 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="flex items-center space-x-2">
+                    <div class="w-6 h-6 rounded-md bg-brand-800 flex items-center justify-center text-white text-xs font-bold">FP</div>
+                    <span class="text-sm font-bold text-slate-800">FlexiPay Consumer Credit Line</span>
+                    <span class="text-xs text-brand-700 font-semibold">| BNPL Financing System</span>
+                </div>
+                <p class="text-xs text-slate-500 text-center md:text-right">
+                    Full-Stack Django & PostgreSQL / Supabase Edition &bull; Safe, Real-Time Revolving Credit Management
+                </p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Initialize Lucide Icons -->
+    <script>
+        lucide.createIcons();
+    </script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

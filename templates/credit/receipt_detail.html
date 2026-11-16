@@ -1,0 +1,102 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Receipt #{{ txn.reference_number }} | FlexiPay{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    
+    <div class="no-print flex items-center justify-between pb-6 border-b border-slate-200">
+        <a href="{% if user.is_credit_admin %}{% url 'admin_repayments_ledger' %}{% else %}{% url 'borrower_payment_history' %}{% endif %}" class="inline-flex items-center text-xs font-bold text-slate-600 hover:text-slate-900">
+            <i data-lucide="arrow-left" class="w-4 h-4 mr-1"></i> Back to Ledger
+        </a>
+        <button onclick="window.print()" class="inline-flex items-center px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-md shadow-brand-500/20 transition">
+            <i data-lucide="printer" class="w-4 h-4 mr-1.5"></i> Print Official Receipt
+        </button>
+    </div>
+
+    <!-- Official Receipt Card -->
+    <div class="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200 shadow-lg mt-6 space-y-6">
+        
+        <!-- Receipt Header -->
+        <div class="flex items-center justify-between border-b border-slate-200 pb-6">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold text-sm">
+                    FP
+                </div>
+                <div>
+                    <h2 class="text-xl font-black text-slate-900">FlexiPay BNPL</h2>
+                    <p class="text-[11px] text-slate-400">Electronic Collection Receipt</p>
+                </div>
+            </div>
+            <div class="text-right">
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    <i data-lucide="check" class="w-3.5 h-3.5 mr-1"></i> SETTLED
+                </span>
+                <div class="text-xs font-mono text-slate-500 mt-1">#{{ txn.reference_number }}</div>
+            </div>
+        </div>
+
+        <!-- Metadata Grid -->
+        <div class="grid grid-cols-2 gap-4 text-xs py-2">
+            <div>
+                <span class="text-slate-400 block mb-0.5">Borrower Name</span>
+                <span class="font-bold text-slate-800">{{ txn.borrower.get_full_name|default:txn.borrower.username }}</span>
+                <div class="text-slate-500 text-[11px]">User ID: @{{ txn.borrower.username }}</div>
+            </div>
+            <div>
+                <span class="text-slate-400 block mb-0.5">Date & Time Settled</span>
+                <span class="font-bold text-slate-800">{{ txn.payment_date|date:"F d, Y - H:i:s" }}</span>
+                <div class="text-slate-500 text-[11px]">Channel: {{ txn.get_payment_method_display }}</div>
+            </div>
+            <div>
+                <span class="text-slate-400 block mb-0.5">Purchase Loan Ref</span>
+                <span class="font-mono font-bold text-slate-800">{{ loan.reference_number }}</span>
+                <div class="text-slate-500 text-[11px]">{{ loan.merchant_name }}</div>
+            </div>
+            <div>
+                <span class="text-slate-400 block mb-0.5">External Channel Ref</span>
+                <span class="font-mono font-bold text-slate-800">{{ txn.payment_reference }}</span>
+                <div class="text-slate-500 text-[11px]">Installment #{{ txn.installment.installment_number }} of {{ loan.tenure_months }}</div>
+            </div>
+        </div>
+
+        <!-- Ledger Waterfall Allocation -->
+        <div class="border-t border-b border-slate-200 py-4 space-y-2 text-xs">
+            <div class="flex justify-between text-slate-600">
+                <span>Principal Repayment (Revolving Balance Restored):</span>
+                <span class="font-bold text-emerald-600">₱{{ txn.principal_allocated|intcomma }}</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+                <span>Financing Interest & Fee Allocated:</span>
+                <span class="font-bold text-slate-800">₱{{ txn.interest_allocated|intcomma }}</span>
+            </div>
+            {% if txn.penalty_allocated > 0 %}
+                <div class="flex justify-between text-slate-600">
+                    <span>Overdue Late Penalty Paid:</span>
+                    <span class="font-bold text-rose-600">₱{{ txn.penalty_allocated|intcomma }}</span>
+                </div>
+            {% endif %}
+            <div class="pt-2 border-t border-slate-100 flex justify-between text-base font-extrabold text-slate-900">
+                <span>Total Amount Paid:</span>
+                <span class="text-brand-600 font-black">₱{{ txn.amount_paid|intcomma }}</span>
+            </div>
+        </div>
+
+        <!-- Balance Restoral Callout -->
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+            <div class="font-bold text-slate-800 flex items-center">
+                <i data-lucide="sparkles" class="w-4 h-4 mr-1 text-emerald-600"></i>
+                Revolving Credit Restoral Verified
+            </div>
+            <p>Your available credit line has been automatically replenished by <strong>₱{{ txn.principal_allocated|intcomma }}</strong> in real time. Thank you for your on-time settlement!</p>
+        </div>
+
+        <div class="text-center text-[10px] text-slate-400 pt-4 border-t border-slate-100">
+            Official Computer-Generated Receipt &bull; FlexiPay Digital Financing Platform
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}

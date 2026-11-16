@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Pay Installment Due | FlexiPay{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    
+    <div class="flex items-center justify-between pb-6 border-b border-slate-200">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Settle Installment Payment</h1>
+            <p class="text-xs text-slate-500 mt-1">Loan #{{ installment.loan.reference_number }} &bull; Installment #{{ installment.installment_number }} of {{ installment.loan.tenure_months }}</p>
+        </div>
+        <a href="{% url 'loan_detail' installment.loan.reference_number %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+            <i data-lucide="arrow-left" class="w-4 h-4 mr-1.5"></i>
+            Back to Loan
+        </a>
+    </div>
+
+    <!-- Payment Breakdown Card -->
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm mt-8 space-y-6">
+        
+        <!-- Due Amount Banner -->
+        <div class="p-6 rounded-2xl bg-gradient-to-tr from-brand-950 via-slate-900 to-brand-900 border border-brand-800 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+                <span class="text-xs uppercase tracking-wider text-brand-300 font-semibold block">Total Amount Due</span>
+                <div class="text-3xl sm:text-4xl font-black text-white mt-1">₱{{ installment.current_total_payable|intcomma }}</div>
+                <div class="text-xs text-brand-200 mt-1">
+                    Scheduled Due Date: <strong class="text-white">{{ installment.due_date|date:"F d, Y" }}</strong>
+                </div>
+            </div>
+
+            {% if days_late > 0 %}
+                <div class="px-4 py-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-semibold">
+                    <div class="flex items-center font-bold text-rose-200">
+                        <i data-lucide="alert-triangle" class="w-4 h-4 mr-1 text-rose-400"></i>
+                        Overdue by {{ days_late }} Day(s)
+                    </div>
+                    <div class="mt-0.5">Late Penalty: +₱{{ prospective_penalty|intcomma }}</div>
+                </div>
+            {% else %}
+                <div class="px-3 py-1.5 rounded-xl bg-brand-500/20 border border-brand-500/40 text-brand-300 text-xs font-semibold flex items-center">
+                    <i data-lucide="check-circle" class="w-4 h-4 mr-1 text-brand-400"></i>
+                    On-Time Payment (+15 Score Pts)
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Schedule Cost Breakdown -->
+        <div class="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+            <div>
+                <span class="text-slate-400 block mb-0.5">Principal Amount</span>
+                <span class="font-bold text-slate-800">₱{{ installment.principal_amount|intcomma }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block mb-0.5">Financing Interest & Fee</span>
+                <span class="font-bold text-slate-800">₱{{ installment.interest_amount|add:installment.fee_amount|intcomma }}</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block mb-0.5">Late Penalty</span>
+                <span class="font-bold {% if prospective_penalty > 0 %}text-rose-600{% else %}text-slate-400{% endif %}">₱{{ prospective_penalty|intcomma }}</span>
+            </div>
+        </div>
+
+        <!-- Payment Processing Form -->
+        <form method="POST" class="space-y-5 pt-2">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-1">
+                    {% for error in form.non_field_errors %}
+                        <p class="flex items-center"><i data-lucide="alert-circle" class="w-4 h-4 mr-2"></i>{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Payment Method <span class="text-rose-500">*</span></label>
+                    {{ form.payment_method }}
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Transaction Reference ID <span class="text-rose-500">*</span></label>
+                    {{ form.payment_reference }}
+                    {% if form.payment_reference.errors %}<p class="text-xs text-rose-500 mt-1">{{ form.payment_reference.errors.0 }}</p>{% endif %}
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Amount to Settle (PHP) <span class="text-rose-500">*</span></label>
+                {{ form.amount_paid }}
+                {% if form.amount_paid.errors %}<p class="text-xs text-rose-500 mt-1 font-bold">{{ form.amount_paid.errors.0 }}</p>{% endif %}
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Notes / Remittance Details</label>
+                {{ form.notes }}
+            </div>
+
+            <!-- Instant Balance Restoral Notice -->
+            <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start space-x-3">
+                <i data-lucide="refresh-cw" class="w-5 h-5 flex-shrink-0 text-emerald-600 mt-0.5"></i>
+                <div>
+                    <span class="font-bold">Real-Time Credit Limit Restoral:</span>
+                    Upon confirming this payment, <strong>₱{{ installment.principal_amount|intcomma }}</strong> of principal will immediately be restored to your available spending line.
+                </div>
+            </div>
+
+            <button type="submit" class="w-full py-4 px-6 rounded-2xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-500/25 transition duration-150 flex items-center justify-center space-x-2">
+                <i data-lucide="shield-check" class="w-5 h-5"></i>
+                <span>Confirm Payment & Settle Dues</span>
+            </button>
+        </form>
+
+    </div>
+
+</div>
+{% endblock %}

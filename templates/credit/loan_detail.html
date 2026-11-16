@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Loan Amortization #{{ loan.reference_number }} | FlexiPay{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    
+    <!-- Top Action Bar -->
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+            <div class="flex items-center space-x-3">
+                <h1 class="text-2xl font-extrabold text-slate-900">Purchase Amortization Schedule</h1>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ loan.status_badge_class }}">
+                    {{ loan.get_status_display }}
+                </span>
+            </div>
+            <p class="text-xs text-slate-500 font-mono mt-1">Reference: #{{ loan.reference_number }} &bull; Borrower: {{ loan.borrower.get_full_name|default:loan.borrower.username }}</p>
+        </div>
+
+        <div class="no-print flex items-center space-x-2">
+            <button onclick="window.print()" class="inline-flex items-center px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 shadow-sm transition">
+                <i data-lucide="printer" class="w-4 h-4 mr-1.5"></i>
+                Print Schedule
+            </button>
+            <a href="{% if user.is_credit_admin %}{% url 'admin_loans_directory' %}{% else %}{% url 'borrower_loans_list' %}{% endif %}" class="inline-flex items-center px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
+                <i data-lucide="arrow-left" class="w-4 h-4 mr-1.5"></i>
+                Back to Loans
+            </a>
+        </div>
+    </div>
+
+    <!-- Loan Summary Card -->
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Merchant / Order</span>
+                <div class="text-base font-bold text-slate-900">{{ loan.merchant_name }}</div>
+                <div class="text-xs font-mono text-slate-500">{{ loan.order_number }}</div>
+            </div>
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Item Financed</span>
+                <div class="text-sm font-semibold text-slate-800 line-clamp-2">{{ loan.item_description }}</div>
+                <div class="text-xs text-brand-600 font-medium mt-0.5">{{ loan.category.name|default:"General Merchandise" }}</div>
+            </div>
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Financing Tenure</span>
+                <div class="text-base font-bold text-slate-900">{{ loan.tenure_months }} Month(s)</div>
+                <div class="text-xs text-slate-500">Rate: {{ loan.monthly_interest_rate|floatformat:4 }} / mo</div>
+            </div>
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Monthly Installment</span>
+                <div class="text-xl font-black text-brand-600">₱{{ loan.monthly_installment|intcomma }}</div>
+                <div class="text-xs text-slate-400">Total: ₱{{ loan.total_payable_amount|intcomma }}</div>
+            </div>
+        </div>
+
+        <!-- Repayment Progress -->
+        <div class="pt-4 border-t border-slate-100 space-y-2">
+            <div class="flex justify-between text-xs font-semibold text-slate-700">
+                <span>Repayment Settlement Progress ({{ loan.progress_percentage }}%)</span>
+                <span>Paid: ₱{{ loan.total_paid|intcomma }} &bull; Remaining: ₱{{ loan.remaining_balance|intcomma }}</span>
+            </div>
+            <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                <div class="bg-emerald-500 h-full rounded-full transition-all duration-300" style="width: {{ loan.progress_percentage }}%;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Amortization Schedule Table -->
+    <div class="space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold text-slate-900">Monthly Amortization Ledger</h3>
+            <span class="text-xs text-slate-400">Fixed 30-Day Calendar Cycles</span>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs text-slate-600">
+                    <thead class="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100">
+                        <tr>
+                            <th class="py-3.5 px-4 text-center">#</th>
+                            <th class="py-3.5 px-4">Due Date</th>
+                            <th class="py-3.5 px-4 text-right">Principal Due</th>
+                            <th class="py-3.5 px-4 text-right">Interest</th>
+                            <th class="py-3.5 px-4 text-right">Fee</th>
+                            <th class="py-3.5 px-4 text-right">Total Installment</th>
+                            <th class="py-3.5 px-4 text-right">Late Penalty</th>
+                            <th class="py-3.5 px-4 text-center">Status</th>
+                            <th class="py-3.5 px-4 text-right no-print">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 font-medium">
+                        {% for inst in installments %}
+                            <tr class="hover:bg-slate-50/50 transition {% if inst.is_overdue %}bg-rose-50/30{% endif %}">
+                                <td class="py-4 px-4 text-center font-bold text-slate-900">{{ inst.installment_number }}</td>
+                                <td class="py-4 px-4">
+                                    <div class="font-bold text-slate-800">{{ inst.due_date|date:"M d, Y" }}</div>
+                                    {% if inst.paid_date %}
+                                        <div class="text-[10px] text-emerald-600">Settled: {{ inst.paid_date|date:"M d, Y" }}</div>
+                                    {% elif inst.is_overdue %}
+                                        <div class="text-[10px] text-rose-600 font-bold">{{ inst.days_overdue }} days past due</div>
+                                    {% endif %}
+                                </td>
+                                <td class="py-4 px-4 text-right text-slate-800">₱{{ inst.principal_amount|intcomma }}</td>
+                                <td class="py-4 px-4 text-right text-slate-800">₱{{ inst.interest_amount|intcomma }}</td>
+                                <td class="py-4 px-4 text-right text-slate-800">₱{{ inst.fee_amount|intcomma }}</td>
+                                <td class="py-4 px-4 text-right font-bold text-slate-900">₱{{ inst.total_due|intcomma }}</td>
+                                <td class="py-4 px-4 text-right {% if inst.late_penalty > 0 %}text-rose-600 font-bold{% else %}text-slate-400{% endif %}">
+                                    ₱{{ inst.late_penalty|intcomma }}
+                                </td>
+                                <td class="py-4 px-4 text-center">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ inst.status_badge_class }}">
+                                        {{ inst.get_status_display }}
+                                    </span>
+                                </td>
+                                <td class="py-4 px-4 text-right no-print">
+                                    {% if inst.status != 'PAID' %}
+                                        <a href="{% url 'pay_installment' inst.id %}" class="inline-flex items-center px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm hover:shadow transition">
+                                            Pay ₱{{ inst.current_total_payable|intcomma }}
+                                        </a>
+                                    {% else %}
+                                        <span class="inline-flex items-center text-emerald-600 text-xs font-semibold">
+                                            <i data-lucide="check-circle" class="w-4 h-4 mr-1"></i> Paid
+                                        </span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

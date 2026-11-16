@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}My Purchase Loans | FlexiPay{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">My Purchase Financed Loans</h1>
+            <p class="text-xs text-slate-500 mt-1">Review your active installment tenures, drawdowns, and completed repayments</p>
+        </div>
+
+        <div class="flex items-center space-x-2">
+            <!-- Filter Tabs -->
+            <a href="{% url 'borrower_loans_list' %}" class="px-3 py-1.5 rounded-xl text-xs font-bold {% if not status_filter %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %} transition">
+                All Loans
+            </a>
+            <a href="{% url 'borrower_loans_list' %}?status=ACTIVE" class="px-3 py-1.5 rounded-xl text-xs font-bold {% if status_filter == 'ACTIVE' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %} transition">
+                Active Ongoing
+            </a>
+            <a href="{% url 'borrower_loans_list' %}?status=COMPLETED" class="px-3 py-1.5 rounded-xl text-xs font-bold {% if status_filter == 'COMPLETED' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %} transition">
+                Fully Paid
+            </a>
+        </div>
+    </div>
+
+    <!-- Loans Grid -->
+    {% if loans %}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {% for loan in loans %}
+                <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm hover:border-brand-300 transition space-y-4">
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <div class="flex items-center space-x-2">
+                                <h3 class="text-base font-bold text-slate-900">{{ loan.merchant_name }}</h3>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ loan.status_badge_class }}">
+                                    {{ loan.get_status_display }}
+                                </span>
+                            </div>
+                            <span class="text-xs font-mono text-slate-400">Ref: {{ loan.reference_number }}</span>
+                        </div>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">
+                            {{ loan.tenure_months }} Month(s)
+                        </span>
+                    </div>
+
+                    <p class="text-xs text-slate-600 line-clamp-2">{{ loan.item_description }}</p>
+
+                    <div class="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-50 text-xs">
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Drawn Total</span>
+                            <span class="font-extrabold text-slate-800">₱{{ loan.purchase_amount|intcomma }}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Total Payable</span>
+                            <span class="font-extrabold text-slate-800">₱{{ loan.total_payable_amount|intcomma }}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Monthly Due</span>
+                            <span class="font-extrabold text-brand-600">₱{{ loan.monthly_installment|intcomma }}</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-[11px] text-slate-500 font-medium">
+                            <span>Paid: ₱{{ loan.total_paid|intcomma }}</span>
+                            <span>Remaining: ₱{{ loan.remaining_balance|intcomma }}</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                            <div class="bg-emerald-500 h-full rounded-full" style="width: {{ loan.progress_percentage }}%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                        <span class="text-slate-400">Financed on: {{ loan.created_at|date:"M d, Y" }}</span>
+                        <a href="{% url 'loan_detail' loan.reference_number %}" class="font-bold text-brand-600 hover:text-brand-800 flex items-center">
+                            View Amortization Schedule &rarr;
+                        </a>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="bg-white rounded-3xl p-12 text-center border border-slate-200 shadow-sm space-y-3">
+            <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                <i data-lucide="inbox" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-800">No Loans Found</h3>
+            <p class="text-xs text-slate-500 max-w-sm mx-auto">You do not have any financed purchases matching this filter.</p>
+            <a href="{% url 'drawdown_create' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 transition">
+                Finance a Purchase Now
+            </a>
+        </div>
+    {% endif %}
+
+</div>
+{% endblock %}

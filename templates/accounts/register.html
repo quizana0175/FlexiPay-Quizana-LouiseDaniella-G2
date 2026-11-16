@@ -1,0 +1,156 @@
+{% extends 'base.html' %}
+
+{% block title %}Account Registration | FlexiPay Consumer Financing{% endblock %}
+
+{% block content %}
+<div class="min-h-[calc(100vh-16rem)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-2xl w-full bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200 p-8 sm:p-10">
+        
+        <!-- Header -->
+        <div class="text-center space-y-2 mb-8">
+            <div class="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="user-plus" class="w-6 h-6"></i>
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Create your FlexiPay Account</h2>
+            <p class="text-sm text-slate-500">Apply for a revolving consumer credit line in minutes</p>
+        </div>
+
+        <form method="POST" action="{% url 'register' %}" class="space-y-6">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm space-y-1">
+                    {% for error in form.non_field_errors %}
+                        <p class="flex items-center"><i data-lucide="alert-circle" class="w-4 h-4 mr-2"></i>{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <!-- Section 1: Account Credentials -->
+            <div class="space-y-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 pb-1 border-b border-slate-100">1. Account Credentials</h3>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Username <span class="text-rose-500">*</span></label>
+                        {{ form.username }}
+                        {% if form.username.errors %}
+                            <p class="text-xs text-rose-500 mt-1 font-medium">{{ form.username.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Email Address <span class="text-rose-500">*</span></label>
+                        {{ form.email }}
+                        {% if form.email.errors %}
+                            <p class="text-xs text-rose-500 mt-1 font-medium">{{ form.email.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password <span class="text-rose-500">*</span></label>
+                        {{ form.password }}
+                        {% if form.password.errors %}
+                            <p class="text-xs text-rose-500 mt-1 font-medium">{{ form.password.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Confirm Password <span class="text-rose-500">*</span></label>
+                        {{ form.confirm_password }}
+                        {% if form.confirm_password.errors %}
+                            <p class="text-xs text-rose-500 mt-1 font-medium">{{ form.confirm_password.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Account Role <span class="text-rose-500">*</span></label>
+                    {{ form.role }}
+                    <p class="text-[11px] text-slate-400 mt-1">Select "Consumer Borrower" for BNPL financing, or "Credit Evaluation Administrator" for risk/portfolio management.</p>
+                </div>
+            </div>
+
+            <!-- Section 2: Personal & KYC Details -->
+            <div class="space-y-4 pt-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 pb-1 border-b border-slate-100">2. Personal & KYC Profiling</h3>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">First Name <span class="text-rose-500">*</span></label>
+                        {{ form.first_name }}
+                        {% if form.first_name.errors %}
+                            <p class="text-xs text-rose-500 mt-1 font-medium">{{ form.first_name.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Last Name <span class="text-rose-500">*</span></label>
+                        {{ form.last_name }}
+                        {% if form.last_name.errors %}
+                            <p class="text-xs text-rose-500 mt-1 font-medium">{{ form.last_name.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Contact Number <span class="text-rose-500">*</span></label>
+                        {{ form.phone_number }}
+                        {% if form.phone_number.errors %}
+                            <p class="text-xs text-rose-500 mt-1 font-medium">{{ form.phone_number.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Residential Address</label>
+                        {{ form.address }}
+                        {% if form.address.errors %}
+                            <p class="text-xs text-rose-500 mt-1 font-medium">{{ form.address.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Employment Status</label>
+                        {{ form.employment_status }}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Monthly Income (PHP)</label>
+                        {{ form.monthly_income }}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Valid Government ID Type</label>
+                        {{ form.id_type }}
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">ID Number</label>
+                        {{ form.id_number }}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Submit Button -->
+            <div class="pt-4">
+                <button type="submit" class="w-full py-4 px-6 rounded-xl font-bold text-white bg-brand-600 hover:bg-brand-700 shadow-lg shadow-brand-500/25 transition duration-150 flex items-center justify-center space-x-2">
+                    <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                    <span>Register Account & Apply</span>
+                </button>
+            </div>
+
+            <p class="text-center text-xs text-slate-500">
+                Already registered? 
+                <a href="{% url 'login' %}" class="font-bold text-brand-600 hover:underline">Log in to your account</a>
+            </p>
+        </form>
+    </div>
+</div>
+{% endblock %}

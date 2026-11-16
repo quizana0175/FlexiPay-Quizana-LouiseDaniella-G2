@@ -1,0 +1,225 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Borrower File: {{ borrower.username }} | FlexiPay Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    
+    <!-- Top Bar -->
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+            <div class="flex items-center space-x-3">
+                <h1 class="text-2xl font-extrabold text-slate-900">{{ borrower.get_full_name|default:borrower.username }}</h1>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold {{ borrower.kyc_badge_class }} border">
+                    {{ borrower.get_kyc_status_display }}
+                </span>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold {{ credit_line.status_badge_class }}">
+                    Credit: {{ credit_line.get_status_display }}
+                </span>
+            </div>
+            <p class="text-xs text-slate-500 font-mono mt-1">Username: @{{ borrower.username }} &bull; Email: {{ borrower.email }} &bull; Phone: {{ borrower.phone_number|default:"N/A" }}</p>
+        </div>
+
+        <a href="{% url 'admin_borrower_directory' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+            <i data-lucide="arrow-left" class="w-4 h-4 mr-1.5"></i>
+            Back to Directory
+        </a>
+    </div>
+
+    <!-- Credit Metrics Highlight Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Approved Credit Ceiling</span>
+            <div class="text-2xl font-black text-slate-900 mt-2">₱{{ credit_line.credit_limit|intcomma }}</div>
+            <div class="text-[11px] text-slate-400 mt-1">Tier: {{ credit_line.get_credit_tier_display }}</div>
+        </div>
+
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Utilized (Drawn) Balance</span>
+            <div class="text-2xl font-black text-amber-600 mt-2">₱{{ credit_line.utilized_balance|intcomma }}</div>
+            <div class="text-[11px] text-slate-400 mt-1">Utilization: {{ credit_line.utilization_rate }}%</div>
+        </div>
+
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Available Spending Headroom</span>
+            <div class="text-2xl font-black text-emerald-600 mt-2">₱{{ credit_line.available_credit|intcomma }}</div>
+            <div class="text-[11px] text-emerald-600 font-semibold mt-1">Real-time revolving</div>
+        </div>
+
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Repayment Credit Score</span>
+            <div class="text-2xl font-black {{ borrower.score_color_class }} mt-2">{{ borrower.repayment_score }} <span class="text-xs text-slate-400">/ 850</span></div>
+            <div class="text-[11px] font-bold {{ borrower.score_color_class }} mt-1">{{ borrower.score_rating_label }}</div>
+        </div>
+    </div>
+
+    <!-- Middle Split: Dossier Information & KYC / Limit Evaluation Form -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <!-- Left: Borrower Dossier & Documents -->
+        <div class="lg:col-span-6 space-y-6">
+            <div class="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 pb-2 border-b border-slate-100 flex items-center">
+                    <i data-lucide="id-card" class="w-4 h-4 mr-1.5 text-brand-600"></i>
+                    KYC Identification & Employment File
+                </h3>
+
+                <div class="grid grid-cols-2 gap-4 text-xs">
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Employment Status</span>
+                        <span class="font-bold text-slate-800">{{ borrower.get_employment_status_display }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Employer / Business</span>
+                        <span class="font-bold text-slate-800">{{ borrower.employer_name|default:"Unspecified" }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Monthly Income</span>
+                        <span class="font-black text-slate-900">₱{{ borrower.monthly_income|intcomma }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Date of Birth</span>
+                        <span class="font-bold text-slate-800">{{ borrower.date_of_birth|date:"M d, Y"|default:"Not recorded" }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">Government ID Type</span>
+                        <span class="font-bold text-slate-800">{{ borrower.get_id_type_display }}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block mb-0.5">ID Number</span>
+                        <span class="font-mono font-bold text-slate-800">{{ borrower.id_number|default:"N/A" }}</span>
+                    </div>
+                    <div class="col-span-2">
+                        <span class="text-slate-400 block mb-0.5">Residential Address</span>
+                        <span class="font-semibold text-slate-800">{{ borrower.address|default:"Not specified" }}</span>
+                    </div>
+                    <div class="col-span-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+                        <span class="text-slate-400">Attached ID Document:</span>
+                        {% if borrower.id_document %}
+                            <a href="{{ borrower.id_document.url }}" target="_blank" class="px-3 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold hover:bg-brand-100 transition flex items-center">
+                                <i data-lucide="external-link" class="w-3.5 h-3.5 mr-1"></i> Inspect Document
+                            </a>
+                        {% else %}
+                            <span class="text-slate-400">No file uploaded</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- KYC Historical Review Log -->
+            {% if borrower.kyc_reviewed_at %}
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+                    <span class="font-bold text-slate-800">Last Evaluated:</span> {{ borrower.kyc_reviewed_at|date:"M d, Y H:i" }} 
+                    by <span class="font-semibold text-brand-700">{{ borrower.kyc_reviewed_by.username|default:"System Administrator" }}</span>
+                    {% if borrower.kyc_notes %}
+                        <p class="text-slate-500 italic mt-1">"{{ borrower.kyc_notes }}"</p>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Right: Admin Action Form (KYC Decision & Credit Ceiling Assignment) -->
+        <div class="lg:col-span-6">
+            <div class="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-5">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center">
+                        <i data-lucide="shield-check" class="w-4 h-4 mr-1.5 text-purple-600"></i>
+                        Credit Evaluation & Limit Allocation
+                    </h3>
+                    <span class="text-xs text-purple-600 font-semibold">Admin Decision</span>
+                </div>
+
+                <form method="POST" action="{% url 'admin_kyc_review' borrower.id %}" class="space-y-4 text-xs">
+                    {% csrf_token %}
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">KYC Decision</label>
+                            {{ kyc_form.kyc_status }}
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">Credit Line Standing</label>
+                            {{ kyc_form.credit_status }}
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">Approved Credit Ceiling (PHP)</label>
+                            {{ kyc_form.credit_limit }}
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">Assigned Credit Tier</label>
+                            {{ kyc_form.credit_tier }}
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">Evaluation Remarks / Rationale</label>
+                        {{ kyc_form.notes }}
+                    </div>
+
+                    <button type="submit" class="w-full py-3.5 px-6 rounded-xl font-bold text-white bg-purple-700 hover:bg-purple-800 shadow-md shadow-purple-500/20 transition flex items-center justify-center space-x-2">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                        <span>Save Evaluation & Apply Credit Ceiling</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Borrower's Purchase Loans Ledger -->
+    <div class="space-y-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center">
+            <i data-lucide="shopping-bag" class="w-4 h-4 mr-1.5 text-brand-600"></i>
+            Financed Purchase Loans ({{ loans.count }})
+        </h3>
+
+        <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs text-slate-600">
+                    <thead class="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100">
+                        <tr>
+                            <th class="py-3 px-4">Loan Ref</th>
+                            <th class="py-3 px-4">Merchant</th>
+                            <th class="py-3 px-4">Tenure</th>
+                            <th class="py-3 px-4 text-right">Principal Drawn</th>
+                            <th class="py-3 px-4 text-right">Total Payable</th>
+                            <th class="py-3 px-4 text-right">Paid</th>
+                            <th class="py-3 px-4 text-center">Status</th>
+                            <th class="py-3 px-4 text-right">Amortization</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 font-medium">
+                        {% for loan in loans %}
+                            <tr class="hover:bg-slate-50/50 transition">
+                                <td class="py-3.5 px-4 font-mono font-bold text-slate-900">{{ loan.reference_number }}</td>
+                                <td class="py-3.5 px-4">{{ loan.merchant_name }}</td>
+                                <td class="py-3.5 px-4">{{ loan.tenure_months }} Month(s)</td>
+                                <td class="py-3.5 px-4 text-right font-black text-slate-900">₱{{ loan.purchase_amount|intcomma }}</td>
+                                <td class="py-3.5 px-4 text-right">₱{{ loan.total_payable_amount|intcomma }}</td>
+                                <td class="py-3.5 px-4 text-right font-bold text-emerald-600">₱{{ loan.total_paid|intcomma }}</td>
+                                <td class="py-3.5 px-4 text-center">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ loan.status_badge_class }}">
+                                        {{ loan.get_status_display }}
+                                    </span>
+                                </td>
+                                <td class="py-3.5 px-4 text-right">
+                                    <a href="{% url 'loan_detail' loan.reference_number %}" class="text-brand-600 hover:underline font-bold">
+                                        View Schedule &rarr;
+                                    </a>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="8" class="py-6 text-center text-slate-400">No loans created by this borrower.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

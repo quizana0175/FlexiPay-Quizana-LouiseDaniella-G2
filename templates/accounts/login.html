@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+
+{% block title %}Sign In | FlexiPay Consumer Financing{% endblock %}
+
+{% block content %}
+<div class="min-h-[calc(100vh-16rem)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-md w-full bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200 p-8 sm:p-10 space-y-6">
+        
+        <!-- Header -->
+        <div class="text-center space-y-2">
+            <div class="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="lock" class="w-6 h-6"></i>
+            </div>
+            <h2 class="text-2xl font-extrabold text-slate-900">Welcome Back</h2>
+            <p class="text-xs text-slate-500">Sign in to access your revolving credit line or portfolio</p>
+        </div>
+
+        <!-- Quick-Fill Demo Buttons for Evaluators -->
+        <div class="p-3.5 rounded-2xl bg-brand-50/50 border border-brand-100 space-y-2">
+            <span class="text-[11px] font-bold text-brand-800 uppercase tracking-wider block text-center">Quick Demo Accounts</span>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="fillCredentials('credit_admin', 'AdminPassword123!')" class="py-1.5 px-2.5 rounded-lg bg-white border border-slate-200 hover:border-brand-800 hover:bg-brand-50 text-left text-xs transition">
+                    <span class="font-bold text-brand-950 block text-[11px]">Credit Admin</span>
+                    <span class="text-[10px] text-slate-400">credit_admin</span>
+                </button>
+                <button type="button" onclick="fillCredentials('maria_santos', 'Borrower123!')" class="py-1.5 px-2.5 rounded-lg bg-white border border-slate-200 hover:border-brand-600 hover:bg-brand-50 text-left text-xs transition">
+                    <span class="font-bold text-brand-700 block text-[11px]">Verified Borrower</span>
+                    <span class="text-[10px] text-slate-400">maria_santos</span>
+                </button>
+            </div>
+            <button type="button" onclick="fillCredentials('robert_lim', 'Borrower123!')" class="w-full py-1.5 px-2.5 rounded-lg bg-white border border-slate-200 hover:border-rose-500 hover:bg-rose-50 text-left text-xs transition">
+                <span class="font-bold text-rose-700 block text-[11px]">Delinquent Borrower (Overdue Test)</span>
+                <span class="text-[10px] text-slate-400">robert_lim (Test late penalties & collections)</span>
+            </button>
+        </div>
+
+        <form method="POST" action="{% url 'login' %}" class="space-y-4">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-1">
+                    {% for error in form.non_field_errors %}
+                        <p class="flex items-center"><i data-lucide="alert-circle" class="w-4 h-4 mr-2 flex-shrink-0"></i>{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Username or Email</label>
+                {{ form.username_or_email }}
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password</label>
+                {{ form.password }}
+            </div>
+
+            <button type="submit" class="w-full py-3.5 px-6 rounded-xl font-bold text-white bg-brand-600 hover:bg-brand-700 shadow-md shadow-brand-500/25 transition duration-150 flex items-center justify-center space-x-2">
+                <i data-lucide="log-in" class="w-4 h-4"></i>
+                <span>Sign In to Dashboard</span>
+            </button>
+
+            <p class="text-center text-xs text-slate-500 pt-2">
+                Don't have an account yet? 
+                <a href="{% url 'register' %}" class="font-bold text-brand-600 hover:underline">Apply for Credit</a>
+            </p>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function fillCredentials(username, password) {
+        document.querySelector('input[name="username_or_email"]').value = username;
+        document.querySelector('input[name="password"]').value = password;
+    }
+</script>
+{% endblock %}

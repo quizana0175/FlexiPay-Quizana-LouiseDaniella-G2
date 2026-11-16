@@ -1,0 +1,36 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment variables & secrets (CRUCIAL: Do not commit actual passwords or keys)
+.env
+.env.local
+
+# Databases
+db.sqlite3
+db.sqlite3-journal
+
+# Media & uploaded documents (KYC files, avatars)
+media/
+media/*
+!media/.gitkeep
+
+# Static collected files
+staticfiles/
+
+# Virtual environments
+.venv/
+env/
+venv/
+ENV/
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db

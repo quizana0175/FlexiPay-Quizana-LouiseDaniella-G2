@@ -1,0 +1,284 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Credit Administrator Portal | FlexiPay{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    
+    <!-- Executive Title & Controls -->
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+            <div class="flex items-center space-x-2">
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Credit Risk & Portfolio Administration</h1>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-brand-950 text-brand-200 border border-brand-800">
+                    Administrator
+                </span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">Revolving credit ceiling management, KYC evaluations, delinquency mitigation, and collection summaries.</p>
+        </div>
+
+        <div class="flex items-center space-x-3">
+            <a href="{% url 'admin_financial_reports' %}" class="inline-flex items-center px-4 py-2.5 rounded-xl font-bold text-xs text-white bg-brand-700 hover:bg-brand-800 shadow-md shadow-brand-700/20 transition">
+                <i data-lucide="bar-chart-3" class="w-4 h-4 mr-1.5"></i>
+                Executive Reports
+            </a>
+            <a href="{% url 'admin_borrower_directory' %}" class="inline-flex items-center px-4 py-2.5 rounded-xl font-bold text-xs text-slate-700 bg-white border border-slate-300 hover:bg-brand-50/50 shadow-sm transition">
+                <i data-lucide="users" class="w-4 h-4 mr-1.5 text-brand-700"></i>
+                Borrower Directory
+            </a>
+        </div>
+    </div>
+
+    <!-- Executive Stat Cards (6 Key Metrics) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        
+        <!-- 1. Total Approved Portfolio -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Approved Portfolio</span>
+                <i data-lucide="wallet" class="w-4 h-4 text-brand-600"></i>
+            </div>
+            <div class="mt-3 text-xl font-black text-slate-900">₱{{ total_credit_limit|intcomma }}</div>
+            <div class="mt-1 text-[11px] text-slate-500">{{ total_borrowers }} registered borrower(s)</div>
+        </div>
+
+        <!-- 2. Utilized Balance (Drawn) -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Utilized Balance</span>
+                <i data-lucide="trending-up" class="w-4 h-4 text-amber-500"></i>
+            </div>
+            <div class="mt-3 text-xl font-black text-amber-600">₱{{ total_utilized_balance|intcomma }}</div>
+            <div class="mt-1 text-[11px] text-slate-500">Active credit line drawdown</div>
+        </div>
+
+        <!-- 3. Portfolio Utilization Rate -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Portfolio Utilization</span>
+                <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-500"></i>
+            </div>
+            <div class="mt-3 text-xl font-black text-indigo-700">{{ portfolio_utilization_rate }}%</div>
+            <div class="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
+                <div class="bg-indigo-600 h-full rounded-full" style="width: {{ portfolio_utilization_rate }}%;"></div>
+            </div>
+        </div>
+
+        <!-- 4. Today's Collections -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Today's Collections</span>
+                <i data-lucide="banknote" class="w-4 h-4 text-emerald-500"></i>
+            </div>
+            <div class="mt-3 text-xl font-black text-emerald-600">₱{{ today_collections|intcomma }}</div>
+            <div class="mt-1 text-[11px] text-slate-500">All-Time: ₱{{ total_all_time_collections|intcomma }}</div>
+        </div>
+
+        <!-- 5. Pending KYC Reviews -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pending KYC</span>
+                <i data-lucide="clock" class="w-4 h-4 text-amber-500"></i>
+            </div>
+            <div class="mt-3 text-xl font-black text-amber-600">{{ pending_kyc_count }}</div>
+            <div class="mt-1 text-[11px] text-slate-500">Awaiting credit evaluation</div>
+        </div>
+
+        <!-- 6. Delinquent Accounts -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Overdue Installments</span>
+                <i data-lucide="alert-octagon" class="w-4 h-4 text-rose-500"></i>
+            </div>
+            <div class="mt-3 text-xl font-black text-rose-600">{{ overdue_count }}</div>
+            <div class="mt-1 text-[11px] text-rose-500 font-bold">₱{{ overdue_principal|intcomma }} past due</div>
+        </div>
+
+    </div>
+
+    <!-- Main Admin Grid: Pending KYC Reviews & Delinquency Register -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <!-- Left: Pending KYC Reviews -->
+        <div class="lg:col-span-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="file-check" class="w-5 h-5 text-amber-600"></i>
+                    <h3 class="text-base font-bold text-slate-900">Borrower KYC Review Queue</h3>
+                </div>
+                <a href="{% url 'admin_borrower_directory' %}?kyc_status=PENDING" class="text-xs text-brand-600 font-bold hover:underline">
+                    View All Queue ({{ pending_kyc_count }}) &rarr;
+                </a>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+                {% if pending_kyc_users %}
+                    <div class="divide-y divide-slate-100">
+                        {% for u in pending_kyc_users %}
+                            <div class="p-4 flex items-center justify-between hover:bg-slate-50/60 transition">
+                                <div class="space-y-1">
+                                    <div class="flex items-center space-x-2">
+                                        <span class="font-bold text-slate-900 text-xs">{{ u.get_full_name|default:u.username }}</span>
+                                        <span class="text-[11px] text-slate-400 font-mono">@{{ u.username }}</span>
+                                    </div>
+                                    <div class="text-[11px] text-slate-500">
+                                        {{ u.get_employment_status_display }} &bull; Income: ₱{{ u.monthly_income|intcomma }}
+                                    </div>
+                                </div>
+                                <a href="{% url 'admin_borrower_detail' u.id %}" class="px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-xs border border-brand-200 transition">
+                                    Evaluate & Approve
+                                </a>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="p-8 text-center text-xs text-slate-400">
+                        <i data-lucide="check-circle-2" class="w-8 h-8 text-emerald-500 mx-auto mb-2"></i>
+                        No pending KYC reviews. All borrower accounts evaluated.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Right: Overdue Delinquent Installments -->
+        <div class="lg:col-span-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="alert-triangle" class="w-5 h-5 text-rose-600"></i>
+                    <h3 class="text-base font-bold text-slate-900">Overdue Installments Monitor</h3>
+                </div>
+                <a href="{% url 'admin_financial_reports' %}" class="text-xs text-rose-600 font-bold hover:underline">
+                    Overdue Register ({{ overdue_count }}) &rarr;
+                </a>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+                {% if overdue_installments %}
+                    <div class="divide-y divide-slate-100">
+                        {% for inst in overdue_installments %}
+                            <div class="p-4 flex items-center justify-between hover:bg-slate-50/60 transition">
+                                <div class="space-y-1">
+                                    <div class="flex items-center space-x-2">
+                                        <span class="font-bold text-slate-900 text-xs">{{ inst.loan.borrower.get_full_name|default:inst.loan.borrower.username }}</span>
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700">
+                                            {{ inst.days_overdue }} Days Past Due
+                                        </span>
+                                    </div>
+                                    <div class="text-[11px] text-slate-500">
+                                        {{ inst.loan.merchant_name }} &bull; Principal Due: ₱{{ inst.principal_amount|intcomma }} &bull; Penalty: +₱{{ inst.late_penalty|intcomma }}
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="text-xs font-black text-rose-700">₱{{ inst.current_total_payable|intcomma }}</div>
+                                    <a href="{% url 'pay_installment' inst.id %}" class="text-[11px] font-bold text-emerald-600 hover:underline">Log Collection &rarr;</a>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="p-8 text-center text-xs text-slate-400">
+                        <i data-lucide="smile" class="w-8 h-8 text-emerald-500 mx-auto mb-2"></i>
+                        Zero overdue installments. Portfolio health is excellent.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Recent Drawdowns & Repayments Split -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        
+        <!-- Recent Drawdowns -->
+        <div class="space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900 flex items-center">
+                    <i data-lucide="shopping-cart" class="w-4 h-4 mr-1.5 text-brand-600"></i>
+                    Recent Purchase Financed Drawdowns
+                </h3>
+                <a href="{% url 'admin_loans_directory' %}" class="text-xs text-brand-600 font-bold hover:underline">View All &rarr;</a>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs text-slate-600">
+                        <thead class="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100">
+                            <tr>
+                                <th class="py-3 px-4">Ref #</th>
+                                <th class="py-3 px-4">Borrower</th>
+                                <th class="py-3 px-4">Merchant</th>
+                                <th class="py-3 px-4 text-right">Amount</th>
+                                <th class="py-3 px-4 text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 font-medium">
+                            {% for d in recent_drawdowns %}
+                                <tr class="hover:bg-slate-50/50 transition">
+                                    <td class="py-3 px-4 font-mono font-bold text-slate-900">
+                                        <a href="{% url 'loan_detail' d.reference_number %}" class="hover:text-brand-600">{{ d.reference_number }}</a>
+                                    </td>
+                                    <td class="py-3 px-4">{{ d.borrower.username }}</td>
+                                    <td class="py-3 px-4">{{ d.merchant_name }}</td>
+                                    <td class="py-3 px-4 text-right font-black text-slate-900">₱{{ d.purchase_amount|intcomma }}</td>
+                                    <td class="py-3 px-4 text-center">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ d.status_badge_class }}">
+                                            {{ d.get_status_display }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr><td colspan="5" class="py-6 text-center text-slate-400">No drawdowns recorded yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Repayments -->
+        <div class="space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900 flex items-center">
+                    <i data-lucide="receipt" class="w-4 h-4 mr-1.5 text-brand-600"></i>
+                    Recent Repayment Transactions
+                </h3>
+                <a href="{% url 'admin_repayments_ledger' %}" class="text-xs text-brand-600 font-bold hover:underline">View All &rarr;</a>
+            </div>
+
+            <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs text-slate-600">
+                        <thead class="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100">
+                            <tr>
+                                <th class="py-3 px-4">Receipt #</th>
+                                <th class="py-3 px-4">Borrower</th>
+                                <th class="py-3 px-4">Method</th>
+                                <th class="py-3 px-4 text-right">Amount</th>
+                                <th class="py-3 px-4 text-right">Restored</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 font-medium">
+                            {% for r in recent_transactions %}
+                                <tr class="hover:bg-slate-50/50 transition">
+                                    <td class="py-3 px-4 font-mono font-bold text-slate-900">
+                                        <a href="{% url 'receipt_detail' r.reference_number %}" class="hover:text-brand-600">{{ r.reference_number }}</a>
+                                    </td>
+                                    <td class="py-3 px-4">{{ r.borrower.username }}</td>
+                                    <td class="py-3 px-4 text-[10px] font-semibold text-slate-600">{{ r.get_payment_method_display }}</td>
+                                    <td class="py-3 px-4 text-right font-black text-slate-900">₱{{ r.amount_paid|intcomma }}</td>
+                                    <td class="py-3 px-4 text-right font-bold text-emerald-600">+₱{{ r.principal_allocated|intcomma }}</td>
+                                </tr>
+                            {% empty %}
+                                <tr><td colspan="5" class="py-6 text-center text-slate-400">No repayment transactions logged yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}

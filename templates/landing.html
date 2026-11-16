@@ -1,0 +1,243 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}FlexiPay | Smart Consumer Credit Line & BNPL Installment Financing{% endblock %}
+
+{% block content %}
+<div class="overflow-hidden">
+    <!-- Hero Section -->
+    <section class="relative bg-gradient-to-b from-brand-50/70 via-white to-slate-50 pt-16 pb-24 border-b border-brand-100">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+                
+                <!-- Left Column: Copy & Actions -->
+                <div class="lg:col-span-7 space-y-6">
+                    <div class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-full bg-brand-100 border border-brand-200 text-xs font-bold text-brand-900">
+                        <span class="flex h-2 w-2 rounded-full bg-brand-600 animate-pulse"></span>
+                        <span>Next-Gen Consumer Credit Line &bull; BillEase Architecture</span>
+                    </div>
+
+                    <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.15]">
+                        Shop Now, Pay Later with <span class="bg-gradient-to-r from-brand-800 via-brand-600 to-emerald-500 bg-clip-text text-transparent">Revolving Digital Credit</span>
+                    </h1>
+
+                    <p class="text-lg text-slate-600 leading-relaxed max-w-2xl">
+                        FlexiPay delivers revolving credit ceilings up to <strong>₱50,000</strong>. Draw down funds instantly for online shopping checkouts, choose 1, 3, or 6-month flexible tenures, and restore your credit line in real-time as you repay.
+                    </p>
+
+                    <!-- CTA Buttons -->
+                    <div class="flex flex-wrap gap-4 pt-2">
+                        <a href="{% url 'register' %}" class="inline-flex items-center px-6 py-3.5 rounded-xl font-bold text-white bg-brand-700 hover:bg-brand-800 shadow-lg shadow-brand-700/25 hover:shadow-xl transition transform active:scale-95">
+                            <i data-lucide="sparkles" class="w-5 h-5 mr-2 text-brand-200"></i>
+                            Apply for Credit Line
+                        </a>
+                        <a href="{% url 'login' %}" class="inline-flex items-center px-6 py-3.5 rounded-xl font-semibold text-slate-700 bg-white hover:bg-brand-50/50 border border-slate-300 shadow-sm transition">
+                            <i data-lucide="lock" class="w-5 h-5 mr-2 text-slate-400"></i>
+                            Log In to Dashboard
+                        </a>
+                    </div>
+
+                    <!-- Trust Metrics -->
+                    <div class="grid grid-cols-3 gap-6 pt-6 border-t border-brand-100">
+                        <div>
+                            <div class="text-2xl font-black text-brand-950">₱50,000</div>
+                            <div class="text-xs text-slate-500 font-medium">Max Revolving Ceiling</div>
+                        </div>
+                        <div>
+                            <div class="text-2xl font-black text-brand-600">0% Promo</div>
+                            <div class="text-xs text-slate-500 font-medium">1-Month Drawdown Tenure</div>
+                        </div>
+                        <div>
+                            <div class="text-2xl font-black text-brand-700">Real-Time</div>
+                            <div class="text-xs text-slate-500 font-medium">Spending Restoral</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Interactive Loan Simulator Card -->
+                <div class="lg:col-span-5">
+                    <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-xl shadow-brand-950/5 border border-brand-100 relative">
+                        <div class="flex items-center justify-between pb-4 border-b border-brand-50">
+                            <div>
+                                <h3 class="text-lg font-bold text-slate-900">Installment Calculator</h3>
+                                <p class="text-xs text-brand-700 font-medium">Live Amortization Preview</p>
+                            </div>
+                            <div class="w-10 h-10 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center">
+                                <i data-lucide="calculator" class="w-5 h-5"></i>
+                            </div>
+                        </div>
+
+                        <!-- Loan Amount Slider -->
+                        <div class="mt-6 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <label for="sim_amount" class="text-xs font-bold uppercase tracking-wider text-slate-500">Purchase Amount</label>
+                                <span id="amount_display" class="text-xl font-extrabold text-brand-800">₱15,000</span>
+                            </div>
+                            <input type="range" id="sim_amount" min="1000" max="50000" step="500" value="15000" class="w-full accent-brand-600 h-2 bg-brand-100 rounded-lg cursor-pointer">
+                            <div class="flex justify-between text-[11px] text-slate-400 font-medium">
+                                <span>₱1,000</span>
+                                <span>₱25,000</span>
+                                <span>₱50,000</span>
+                            </div>
+                        </div>
+
+                        <!-- Tenure Radio Tabs -->
+                        <div class="mt-6 space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Installment Tenure</label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <button type="button" onclick="setTenure(1)" id="btn_tenure_1" class="tenure-btn py-2.5 px-3 rounded-xl border text-xs font-bold text-center transition bg-white text-slate-700 border-slate-200 hover:border-brand-500">
+                                    1 Month<br><span class="text-[10px] font-normal text-brand-600 font-semibold">0% Promo</span>
+                                </button>
+                                <button type="button" onclick="setTenure(3)" id="btn_tenure_3" class="tenure-btn py-2.5 px-3 rounded-xl border text-xs font-bold text-center transition bg-brand-50 text-brand-800 border-brand-500 shadow-sm">
+                                    3 Months<br><span class="text-[10px] font-normal text-slate-500">2.5% / mo</span>
+                                </button>
+                                <button type="button" onclick="setTenure(6)" id="btn_tenure_6" class="tenure-btn py-2.5 px-3 rounded-xl border text-xs font-bold text-center transition bg-white text-slate-700 border-slate-200 hover:border-brand-500">
+                                    6 Months<br><span class="text-[10px] font-normal text-slate-500">3.0% / mo</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Computed Breakdown Box -->
+                        <div class="mt-6 p-4 rounded-2xl bg-brand-50/50 border border-brand-100 space-y-2 text-xs">
+                            <div class="flex justify-between text-slate-600">
+                                <span>Monthly Interest Rate:</span>
+                                <span id="disp_rate" class="font-semibold text-slate-800">2.50%</span>
+                            </div>
+                            <div class="flex justify-between text-slate-600">
+                                <span>Total Interest:</span>
+                                <span id="disp_interest" class="font-semibold text-slate-800">₱1,125.00</span>
+                            </div>
+                            <div class="flex justify-between text-slate-600">
+                                <span>Processing Fee:</span>
+                                <span id="disp_fee" class="font-semibold text-slate-800">₱150.00</span>
+                            </div>
+                            <div class="pt-2 border-t border-brand-200 flex justify-between text-sm font-bold text-slate-900">
+                                <span>Total Payable Amount:</span>
+                                <span id="disp_total" class="text-brand-800 font-extrabold">₱16,275.00</span>
+                            </div>
+                        </div>
+
+                        <!-- Monthly Installment Callout (Dark Green Gradient) -->
+                        <div class="mt-5 p-4 rounded-2xl bg-gradient-to-r from-brand-900 via-brand-800 to-brand-700 text-white flex items-center justify-between shadow-lg shadow-brand-950/20">
+                            <div>
+                                <span class="text-[11px] font-medium uppercase tracking-wider text-brand-200">Monthly Installment</span>
+                                <div id="disp_monthly" class="text-2xl font-black">₱5,425.00 / mo</div>
+                            </div>
+                            <a href="{% url 'register' %}" class="px-4 py-2 bg-white text-brand-800 rounded-xl font-bold text-xs hover:bg-brand-50 transition shadow">
+                                Get Started
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- Key Architecture & Workflow Pillars -->
+    <section class="py-20 bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-3xl mx-auto mb-16 space-y-3">
+                <h2 class="text-xs font-bold uppercase tracking-widest text-brand-700">Consumer Financing Lifecycle</h2>
+                <h3 class="text-3xl font-extrabold text-slate-900 sm:text-4xl">How FlexiPay Operates</h3>
+                <p class="text-slate-600 text-sm sm:text-base">An end-to-end revolving credit lifecycle designed to eliminate spreadsheet loan errors and empower digital consumers.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
+                <!-- Step 1 -->
+                <div class="p-6 rounded-2xl bg-brand-50/40 border border-brand-100 hover:shadow-lg transition space-y-4">
+                    <div class="w-12 h-12 rounded-xl bg-brand-100 text-brand-800 flex items-center justify-center font-bold text-lg">1</div>
+                    <h4 class="text-lg font-bold text-slate-900">KYC & Credit Ceiling</h4>
+                    <p class="text-xs text-slate-600 leading-relaxed">Borrowers complete employment onboarding with ID verification. Credit Administrators assign approved revolving credit limits.</p>
+                </div>
+                <!-- Step 2 -->
+                <div class="p-6 rounded-2xl bg-brand-50/40 border border-brand-100 hover:shadow-lg transition space-y-4">
+                    <div class="w-12 h-12 rounded-xl bg-brand-800 text-white flex items-center justify-center font-bold text-lg">2</div>
+                    <h4 class="text-lg font-bold text-slate-900">Purchase Drawdown</h4>
+                    <p class="text-xs text-slate-600 leading-relaxed">Simulate e-commerce checkouts (Shopee, Lazada). Select 1, 3, or 6-month tenures. Amount is instantly deducted from available limit.</p>
+                </div>
+                <!-- Step 3 -->
+                <div class="p-6 rounded-2xl bg-brand-50/40 border border-brand-100 hover:shadow-lg transition space-y-4">
+                    <div class="w-12 h-12 rounded-xl bg-brand-100 text-brand-800 flex items-center justify-center font-bold text-lg">3</div>
+                    <h4 class="text-lg font-bold text-slate-900">Auto Amortization</h4>
+                    <p class="text-xs text-slate-600 leading-relaxed">Automated generation of installment schedules with transparent breakdowns of principal, interest, and monthly due dates.</p>
+                </div>
+                <!-- Step 4 -->
+                <div class="p-6 rounded-2xl bg-brand-50/40 border border-brand-100 hover:shadow-lg transition space-y-4">
+                    <div class="w-12 h-12 rounded-xl bg-brand-700 text-white flex items-center justify-center font-bold text-lg">4</div>
+                    <h4 class="text-lg font-bold text-slate-900">Balance Restoral</h4>
+                    <p class="text-xs text-slate-600 leading-relaxed">Log payments via GCash, Maya, or Bank Transfer. Principal paid instantly replenishes available credit limit and boosts score.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Technical Stack Callout (Dark Green Finish) -->
+    <section class="py-12 bg-brand-950 text-white border-t border-brand-900">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+                <div>
+                    <h4 class="text-lg font-bold text-white">Enterprise Tech Stack: Django & PostgreSQL / Supabase</h4>
+                    <p class="text-xs text-brand-300 mt-1">Full-stack Django handles backend ORM & templates with strict role access controls and relational ledgers.</p>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <span class="px-3 py-1.5 rounded-lg bg-brand-900 border border-brand-800 text-xs font-mono text-brand-200">Django 6.1</span>
+                    <span class="px-3 py-1.5 rounded-lg bg-brand-900 border border-brand-800 text-xs font-mono text-brand-200">Supabase PostgreSQL</span>
+                    <span class="px-3 py-1.5 rounded-lg bg-brand-900 border border-brand-800 text-xs font-mono text-brand-200">Tailwind CSS</span>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let currentTenure = 3;
+
+    function setTenure(tenure) {
+        currentTenure = tenure;
+        [1, 3, 6].forEach(t => {
+            const btn = document.getElementById(`btn_tenure_${t}`);
+            if (t === tenure) {
+                btn.className = 'tenure-btn py-2.5 px-3 rounded-xl border text-xs font-bold text-center transition bg-brand-50 text-brand-800 border-brand-500 shadow-sm';
+            } else {
+                btn.className = 'tenure-btn py-2.5 px-3 rounded-xl border text-xs font-bold text-center transition bg-white text-slate-700 border-slate-200 hover:border-brand-500';
+            }
+        });
+        updateCalculation();
+    }
+
+    function updateCalculation() {
+        const amount = parseFloat(document.getElementById('sim_amount').value);
+        document.getElementById('amount_display').innerText = '₱' + amount.toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0});
+
+        let rate = 0.025;
+        let fee = 150.00;
+        let rateLabel = '2.50%';
+
+        if (currentTenure === 1) {
+            rate = 0.0;
+            fee = 50.00;
+            rateLabel = '0.00% (Promo)';
+        } else if (currentTenure === 6) {
+            rate = 0.03;
+            fee = 250.00;
+            rateLabel = '3.00%';
+        }
+
+        const interest = amount * rate * currentTenure;
+        const total = amount + interest + fee;
+        const monthly = total / currentTenure;
+
+        document.getElementById('disp_rate').innerText = rateLabel;
+        document.getElementById('disp_interest').innerText = '₱' + interest.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('disp_fee').innerText = '₱' + fee.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('disp_total').innerText = '₱' + total.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        document.getElementById('disp_monthly').innerText = '₱' + monthly.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' / mo';
+    }
+
+    document.getElementById('sim_amount').addEventListener('input', updateCalculation);
+    updateCalculation();
+</script>
+{% endblock %}

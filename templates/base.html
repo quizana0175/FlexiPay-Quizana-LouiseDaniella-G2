@@ -151,9 +151,12 @@
                         </a>
 
                         <!-- Logout Button -->
-                        <a href="{% url 'logout' %}" class="inline-flex items-center justify-center p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition duration-150" title="Log Out">
-                            <i data-lucide="log-out" class="w-5 h-5"></i>
-                        </a>
+                        <form method="POST" action="{% url 'logout' %}" class="inline-flex">
+                            {% csrf_token %}
+                            <button type="submit" class="inline-flex items-center justify-center p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition duration-150" title="Log Out">
+                                <i data-lucide="log-out" class="w-5 h-5"></i>
+                            </button>
+                        </form>
 
                     {% else %}
                         <!-- Public Links -->

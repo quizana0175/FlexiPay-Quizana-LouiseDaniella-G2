@@ -231,9 +231,10 @@
 {% endblock %}
 
 {% block extra_scripts %}
+{{ recent_collections_daily|json_script:"collections-daily-data" }}
 <script>
     // 7-Day Collections Line Chart
-    const dailyData = {{ recent_collections_daily|safe }};
+    const dailyData = JSON.parse(document.getElementById('collections-daily-data').textContent);
     const labels = dailyData.map(d => d.date);
     const amounts = dailyData.map(d => d.amount);
 

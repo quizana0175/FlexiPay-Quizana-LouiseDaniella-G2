@@ -1,6 +1,7 @@
 import uuid
 from decimal import Decimal
 from django.db import models
+from django.db.models import F, Q
 from django.conf import settings
 from django.utils import timezone
 from django.core.validators import MinValueValidator
@@ -70,6 +71,13 @@ class CreditLine(models.Model):
         verbose_name = 'Credit Line'
         verbose_name_plural = 'Credit Lines'
         ordering = ['-updated_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(credit_limit__gte=0, utilized_balance__gte=0)
+                & Q(credit_limit__gte=F('utilized_balance')),
+                name='credit_line_utilized_within_limit',
+            ),
+        ]
 
     def __str__(self):
         return f"{self.borrower.username} - Limit: ₱{self.credit_limit:,.2f}"
@@ -136,27 +144,32 @@ class PurchaseDrawdown(models.Model):
     monthly_interest_rate = models.DecimalField(
         max_digits=6,
         decimal_places=4,
-        default=Decimal('0.0250')
+        default=Decimal('0.0250'),
+        validators=[MinValueValidator(Decimal('0.0000'))],
     )
     processing_fee = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        default=Decimal('0.00')
+        default=Decimal('0.00'),
+        validators=[MinValueValidator(Decimal('0.00'))],
     )
     total_interest = models.DecimalField(
         max_digits=12,
         decimal_places=2,
-        default=Decimal('0.00')
+        default=Decimal('0.00'),
+        validators=[MinValueValidator(Decimal('0.00'))],
     )
     total_payable_amount = models.DecimalField(
         max_digits=12,
         decimal_places=2,
-        default=Decimal('0.00')
+        default=Decimal('0.00'),
+        validators=[MinValueValidator(Decimal('0.00'))],
     )
     monthly_installment = models.DecimalField(
         max_digits=12,
         decimal_places=2,
-        default=Decimal('0.00')
+        default=Decimal('0.00'),
+        validators=[MinValueValidator(Decimal('0.00'))],
     )
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='ACTIVE')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -166,6 +179,26 @@ class PurchaseDrawdown(models.Model):
         verbose_name = 'Purchase Drawdown'
         verbose_name_plural = 'Purchase Drawdowns'
         ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['borrower', 'merchant_name', 'order_number'],
+                name='unique_borrower_merchant_order',
+            ),
+            models.CheckConstraint(
+                condition=Q(purchase_amount__gte=Decimal('100.00')),
+                name='drawdown_minimum_purchase_amount',
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    monthly_interest_rate__gte=0,
+                    processing_fee__gte=0,
+                    total_interest__gte=0,
+                    total_payable_amount__gte=0,
+                    monthly_installment__gte=0,
+                ),
+                name='drawdown_finance_amounts_nonnegative',
+            ),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.reference_number:
@@ -217,12 +250,12 @@ class InstallmentSchedule(models.Model):
     )
     installment_number = models.PositiveIntegerField()
     due_date = models.DateField()
-    principal_amount = models.DecimalField(max_digits=12, decimal_places=2)
-    interest_amount = models.DecimalField(max_digits=12, decimal_places=2)
-    fee_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-    total_due = models.DecimalField(max_digits=12, decimal_places=2)
-    late_penalty = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-    amount_paid = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'))
+    principal_amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.00'))])
+    interest_amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.00'))])
+    fee_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), validators=[MinValueValidator(Decimal('0.00'))])
+    total_due = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.00'))])
+    late_penalty = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), validators=[MinValueValidator(Decimal('0.00'))])
+    amount_paid = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), validators=[MinValueValidator(Decimal('0.00'))])
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
     paid_date = models.DateTimeField(blank=True, null=True)
 
@@ -231,6 +264,20 @@ class InstallmentSchedule(models.Model):
         verbose_name_plural = 'Installment Schedules'
         ordering = ['loan', 'installment_number']
         unique_together = ('loan', 'installment_number')
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    principal_amount__gte=0,
+                    interest_amount__gte=0,
+                    fee_amount__gte=0,
+                    total_due__gte=0,
+                    late_penalty__gte=0,
+                    amount_paid__gte=0,
+                    amount_paid__lte=F('total_due') + F('late_penalty'),
+                ),
+                name='installment_amounts_nonnegative_and_capped',
+            ),
+        ]
 
     def __str__(self):
         return f"{self.loan.reference_number} - Inst #{self.installment_number} (₱{self.total_due:,.2f})"
@@ -290,17 +337,20 @@ class RepaymentTransaction(models.Model):
     principal_allocated = models.DecimalField(
         max_digits=12,
         decimal_places=2,
-        default=Decimal('0.00')
+        default=Decimal('0.00'),
+        validators=[MinValueValidator(Decimal('0.00'))],
     )
     interest_allocated = models.DecimalField(
         max_digits=12,
         decimal_places=2,
-        default=Decimal('0.00')
+        default=Decimal('0.00'),
+        validators=[MinValueValidator(Decimal('0.00'))],
     )
     penalty_allocated = models.DecimalField(
         max_digits=12,
         decimal_places=2,
-        default=Decimal('0.00')
+        default=Decimal('0.00'),
+        validators=[MinValueValidator(Decimal('0.00'))],
     )
     payment_method = models.CharField(
         max_length=30,
@@ -322,6 +372,21 @@ class RepaymentTransaction(models.Model):
         verbose_name = 'Repayment Transaction'
         verbose_name_plural = 'Repayment Transactions'
         ordering = ['-payment_date']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['borrower', 'payment_reference'],
+                name='unique_borrower_payment_reference',
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    amount_paid__gte=Decimal('1.00'),
+                    principal_allocated__gte=0,
+                    interest_allocated__gte=0,
+                    penalty_allocated__gte=0,
+                ),
+                name='repayment_amounts_nonnegative',
+            ),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.reference_number:

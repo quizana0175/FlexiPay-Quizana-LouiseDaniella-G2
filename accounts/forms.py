@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from .models import User
 from decimal import Decimal
@@ -22,19 +23,11 @@ class UserRegistrationForm(forms.ModelForm):
             'autocomplete': 'new-password'
         })
     )
-    role = forms.ChoiceField(
-        choices=User.ROLE_CHOICES,
-        initial='BORROWER',
-        widget=forms.Select(attrs={
-            'class': 'w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition duration-150 bg-white'
-        })
-    )
-
     class Meta:
         model = User
         fields = [
             'username', 'email', 'first_name', 'last_name',
-            'phone_number', 'role', 'employment_status', 'monthly_income',
+            'phone_number', 'employment_status', 'monthly_income',
             'id_type', 'id_number', 'address'
         ]
         widgets = {
@@ -99,6 +92,11 @@ class UserRegistrationForm(forms.ModelForm):
 
         if password and confirm_password and password != confirm_password:
             self.add_error('confirm_password', "The two password fields didn't match.")
+        if password:
+            try:
+                validate_password(password, user=self.instance)
+            except ValidationError as error:
+                self.add_error('password', error)
 
         return cleaned_data
 
@@ -106,11 +104,9 @@ class UserRegistrationForm(forms.ModelForm):
         user = super().save(commit=False)
         # Hashing password using Django's built-in cryptographic hasher
         user.set_password(self.cleaned_data['password'])
-        if user.role == 'ADMIN':
-            user.is_staff = True
-            user.kyc_status = 'VERIFIED'
-        else:
-            user.kyc_status = 'PENDING'
+        user.role = 'BORROWER'
+        user.is_staff = False
+        user.kyc_status = 'PENDING'
         if commit:
             user.save()
         return user
@@ -230,3 +226,22 @@ class AdminKYCReviewForm(forms.Form):
         required=False,
         widget=forms.Textarea(attrs={'rows': 3, 'placeholder': 'Enter evaluation remarks or review rationale...', 'class': 'w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500'})
     )
+
+    def __init__(self, *args, **kwargs):
+        self.credit_line = kwargs.pop('credit_line', None)
+        super().__init__(*args, **kwargs)
+
+    def clean_credit_limit(self):
+        credit_limit = self.cleaned_data['credit_limit']
+        if self.credit_line and credit_limit < self.credit_line.utilized_balance:
+            raise ValidationError("The credit limit cannot be lower than the currently utilized balance.")
+        return credit_limit
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if (
+            cleaned_data.get('credit_status') == 'ACTIVE'
+            and cleaned_data.get('kyc_status') != 'VERIFIED'
+        ):
+            self.add_error('credit_status', "An active credit line requires verified KYC.")
+        return cleaned_data

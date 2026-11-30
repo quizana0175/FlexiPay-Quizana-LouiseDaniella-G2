@@ -4,6 +4,7 @@ Consumer Credit Line and Installment Financing System for Online Shoppers (Flexi
 """
 
 import os
+import secrets
 from pathlib import Path
 from dotenv import load_dotenv
 import dj_database_url
@@ -16,9 +17,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
 # Quick-start development settings - unsuitable for production
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-flexipay-credit-line-system-2026-super-secure-key')
+SECRET_KEY = os.getenv('SECRET_KEY') or secrets.token_urlsafe(50)
 
-DEBUG = os.getenv('DEBUG', 'True') == 'True'
+DEBUG = os.getenv('DEBUG', 'False').strip().lower() in {'1', 'true', 'yes', 'on'}
 
 allowed_hosts_raw = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 ALLOWED_HOSTS = [h.strip() for h in allowed_hosts_raw.split(',') if h.strip()]
@@ -138,7 +139,7 @@ USE_TZ = True
 
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = '/static/'
-STATICFILES_DIRS = [BASE_DIR / 'static']
+STATICFILES_DIRS = [BASE_DIR / 'static'] if (BASE_DIR / 'static').is_dir() else []
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Media files (KYC uploads, Profile pictures)

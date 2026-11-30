@@ -25,6 +25,16 @@
                     {% endfor %}
                 </div>
             {% endif %}
+            {% if form.errors %}
+                <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm" role="alert">
+                    <p class="font-bold">Please correct the highlighted fields:</p>
+                    <ul class="list-disc pl-5 mt-1">
+                        {% for field in form %}{% for error in field.errors %}
+                            <li>{{ field.label }}: {{ error }}</li>
+                        {% endfor %}{% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
 
             <!-- Section 1: Account Credentials -->
             <div class="space-y-4">
@@ -66,11 +76,7 @@
                     </div>
                 </div>
 
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Account Role <span class="text-rose-500">*</span></label>
-                    {{ form.role }}
-                    <p class="text-[11px] text-slate-400 mt-1">Select "Consumer Borrower" for BNPL financing, or "Credit Evaluation Administrator" for risk/portfolio management.</p>
-                </div>
+                <p class="text-xs text-slate-500">New registrations are borrower accounts. Administrator access is assigned separately.</p>
             </div>
 
             <!-- Section 2: Personal & KYC Details -->

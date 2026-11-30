@@ -1,6 +1,7 @@
 import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 from .models import PurchaseDrawdown, InstallmentSchedule, RepaymentTransaction, CreditLine
 
@@ -25,7 +26,11 @@ class FinancingEngine:
         """
         amount = Decimal(str(purchase_amount))
         tenure = int(tenure_months)
-        config = cls.TENURE_CONFIG.get(tenure, cls.TENURE_CONFIG[3])
+        if tenure not in cls.TENURE_CONFIG:
+            raise ValueError("Choose a supported financing tenure.")
+        if amount < Decimal('100.00'):
+            raise ValueError("Purchase amount must be at least ₱100.00.")
+        config = cls.TENURE_CONFIG[tenure]
 
         rate = config['rate']
         fee = config['fee']
@@ -52,14 +57,30 @@ class FinancingEngine:
         Execute drawdown against revolving credit line, generate amortization schedules,
         and deduct drawn principal from real-time available credit limit.
         """
-        credit_line = borrower.credit_line
+        try:
+            credit_line = CreditLine.objects.select_for_update().get(borrower=borrower)
+        except CreditLine.DoesNotExist as exc:
+            raise ValueError("No credit line is assigned to this account.") from exc
         amount = Decimal(str(purchase_amount))
 
+        if amount < Decimal('100.00'):
+            raise ValueError("Purchase amount must be at least ₱100.00.")
+        if amount != amount.quantize(Decimal('0.01')):
+            raise ValueError("Purchase amount cannot have more than two decimal places.")
         if amount > credit_line.available_credit:
             raise ValueError(f"Amount ₱{amount:,.2f} exceeds available credit limit ₱{credit_line.available_credit:,.2f}")
 
         if credit_line.status != 'ACTIVE':
             raise ValueError(f"Credit line is currently {credit_line.get_status_display()}. Purchases disabled.")
+        if borrower.kyc_status != 'VERIFIED':
+            raise ValueError("Your KYC profile must be verified before you can use this credit line.")
+
+        if PurchaseDrawdown.objects.filter(
+            borrower=borrower,
+            merchant_name__iexact=merchant_name.strip(),
+            order_number__iexact=order_number.strip(),
+        ).exists():
+            raise ValueError("This merchant order has already been submitted for financing.")
 
         sim = cls.calculate_simulation(amount, tenure_months)
 
@@ -135,43 +156,84 @@ class FinancingEngine:
         allocate payment, and replenish revolving credit line balance in real time.
         """
         amount = Decimal(str(amount_paid))
-        borrower = installment.loan.borrower
-        credit_line = borrower.credit_line
+        installment = InstallmentSchedule.objects.select_for_update().select_related(
+            'loan__borrower'
+        ).get(pk=installment.pk)
+        loan = PurchaseDrawdown.objects.select_for_update().get(pk=installment.loan_id)
+        borrower = loan.borrower
+        try:
+            credit_line = CreditLine.objects.select_for_update().get(borrower=borrower)
+        except CreditLine.DoesNotExist as exc:
+            raise ValueError("No credit line is assigned to this account.") from exc
+
+        if amount <= 0:
+            raise ValueError("Payment amount must be greater than zero.")
+        if amount != amount.quantize(Decimal('0.01')):
+            raise ValueError("Payment amount cannot have more than two decimal places.")
+        if installment.status == 'PAID':
+            raise ValueError("This installment has already been paid.")
+        if RepaymentTransaction.objects.filter(
+            borrower=borrower,
+            payment_reference__iexact=payment_reference.strip(),
+        ).exists():
+            raise ValueError("This payment reference has already been recorded.")
+
         today = timezone.now().date()
 
-        # Check for late penalty if past due date
-        late_penalty = Decimal('0.00')
-        is_late = False
-        if today > installment.due_date and installment.status != 'PAID':
-            is_late = True
+        is_late = installment.due_date < today
+        if is_late and installment.late_penalty == Decimal('0.00'):
             days_late = (today - installment.due_date).days
-            # Late penalty formula: 5% of installment due + ₱10/day overdue
             penalty_calc = (installment.total_due * Decimal('0.05')) + (Decimal(days_late) * Decimal('10.00'))
-            late_penalty = penalty_calc.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-            installment.late_penalty = late_penalty
-            installment.status = 'OVERDUE'
+            installment.late_penalty = penalty_calc.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
-        # Payment Waterfall Allocation: Penalty -> Interest -> Principal
+        outstanding = installment.current_total_payable
+        if amount > outstanding:
+            raise ValueError(f"Payment cannot exceed the outstanding balance of ₱{outstanding:,.2f}.")
+
+        prior_transactions = RepaymentTransaction.objects.filter(installment=installment)
+        prior_allocations = prior_transactions.aggregate(
+            principal=Sum('principal_allocated'),
+            interest=Sum('interest_allocated'),
+            penalty=Sum('penalty_allocated'),
+        )
+        prior_payment_exists = prior_transactions.exists()
+
+        # Apply each payment against the remaining balance in penalty-interest-principal order.
+        penalty_due = max(
+            Decimal('0.00'),
+            installment.late_penalty - (prior_allocations['penalty'] or Decimal('0.00')),
+        )
+        interest_fee_due = max(
+            Decimal('0.00'),
+            installment.interest_amount + installment.fee_amount
+            - (prior_allocations['interest'] or Decimal('0.00')),
+        )
+        principal_due = max(
+            Decimal('0.00'),
+            installment.principal_amount - (prior_allocations['principal'] or Decimal('0.00')),
+        )
         remaining_payment = amount
 
-        # 1. Allocate to late penalty
-        penalty_alloc = min(remaining_payment, installment.late_penalty)
+        penalty_alloc = min(remaining_payment, penalty_due)
         remaining_payment -= penalty_alloc
 
-        # 2. Allocate to interest + fee
-        interest_fee_due = installment.interest_amount + installment.fee_amount
         interest_alloc = min(remaining_payment, interest_fee_due)
         remaining_payment -= interest_alloc
 
-        # 3. Remainder allocated to principal
-        principal_alloc = min(remaining_payment, installment.principal_amount)
+        principal_alloc = min(remaining_payment, principal_due)
         remaining_payment -= principal_alloc
 
-        # Update installment record
+        if remaining_payment > Decimal('0.00'):
+            raise ValueError("Payment exceeds the remaining installment balance.")
+
         installment.amount_paid += amount
         if installment.amount_paid >= (installment.total_due + installment.late_penalty):
             installment.status = 'PAID'
             installment.paid_date = timezone.now()
+        elif is_late or installment.late_penalty > Decimal('0.00'):
+            installment.status = 'OVERDUE'
+        else:
+            installment.status = 'PENDING'
         installment.save()
 
         # Create Ledger Transaction Record
@@ -188,23 +250,23 @@ class FinancingEngine:
             notes=notes
         )
 
-        # REAL-TIME BALANCE RESTORAL: Replenish credit line by principal repaid
+        # Replenish only the principal actually paid.
         if principal_alloc > Decimal('0.00'):
             current_util = Decimal(str(credit_line.utilized_balance))
-            credit_line.utilized_balance = max(Decimal('0.00'), current_util - principal_alloc)
+            if principal_alloc > current_util:
+                raise ValueError("Repayment principal exceeds the outstanding utilized credit.")
+            credit_line.utilized_balance = current_util - principal_alloc
             credit_line.save()
 
-        # REPAYMENT SCORE ENGINE: Adjust borrower credit score based on repayment punctuality
-        if is_late:
-            # Delinquency penalty to repayment score (-20 points, min 300)
+        if is_late and not prior_payment_exists:
             borrower.repayment_score = max(300, borrower.repayment_score - 20)
-        else:
-            # On-time reward (+15 points, max 850)
+        elif installment.status == 'PAID' and installment.late_penalty == Decimal('0.00'):
             borrower.repayment_score = min(850, borrower.repayment_score + 15)
-        borrower.save(update_fields=['repayment_score'])
+        if (is_late and not prior_payment_exists) or (
+            installment.status == 'PAID' and installment.late_penalty == Decimal('0.00')
+        ):
+            borrower.save(update_fields=['repayment_score'])
 
-        # Check if entire loan is completed
-        loan = installment.loan
         all_paid = not loan.installments.exclude(status='PAID').exists()
         if all_paid:
             loan.status = 'COMPLETED'

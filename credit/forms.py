@@ -50,6 +50,8 @@ class PurchaseDrawdownForm(forms.ModelForm):
             raise ValidationError("Please enter a valid purchase amount greater than zero.")
 
         if self.borrower:
+            if self.borrower.kyc_status != 'VERIFIED':
+                raise ValidationError("Your KYC profile must be verified before you can use this credit line.")
             try:
                 credit_line = self.borrower.credit_line
             except CreditLine.DoesNotExist:
@@ -66,6 +68,17 @@ class PurchaseDrawdownForm(forms.ModelForm):
                 )
 
         return amount
+
+    def clean_order_number(self):
+        order_number = self.cleaned_data['order_number'].strip()
+        merchant_name = self.cleaned_data.get('merchant_name', '').strip()
+        if self.borrower and merchant_name and PurchaseDrawdown.objects.filter(
+            borrower=self.borrower,
+            merchant_name__iexact=merchant_name,
+            order_number__iexact=order_number,
+        ).exists():
+            raise ValidationError("This merchant order has already been submitted for financing.")
+        return order_number
 
 
 class RepaymentForm(forms.ModelForm):
@@ -93,20 +106,32 @@ class RepaymentForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         self.installment = kwargs.pop('installment', None)
+        self.borrower = kwargs.pop('borrower', None)
+        self.outstanding_due = kwargs.pop('outstanding_due', None)
         super().__init__(*args, **kwargs)
         if self.installment:
-            # Prepopulate with exact total payable
-            self.fields['amount_paid'].initial = self.installment.current_total_payable
+            self.fields['amount_paid'].initial = (
+                self.outstanding_due or self.installment.current_total_payable
+            )
 
     def clean_amount_paid(self):
         amount = self.cleaned_data.get('amount_paid')
-        if not amount or amount <= 0:
+        if amount is None or amount <= 0:
             raise ValidationError("Payment amount must be greater than zero.")
         if self.installment:
-            due = self.installment.current_total_payable
-            if amount > due + Decimal('1000.00'):
+            due = self.outstanding_due or self.installment.current_total_payable
+            if amount > due:
                 raise ValidationError(f"Payment amount cannot exceed total balance due (₱{due:,.2f}).")
         return amount
+
+    def clean_payment_reference(self):
+        reference = self.cleaned_data['payment_reference'].strip()
+        if self.borrower and RepaymentTransaction.objects.filter(
+            borrower=self.borrower,
+            payment_reference__iexact=reference,
+        ).exists():
+            raise ValidationError("This payment reference has already been recorded.")
+        return reference
 
 
 class AdjustCreditLimitForm(forms.ModelForm):
@@ -130,3 +155,9 @@ class AdjustCreditLimitForm(forms.ModelForm):
                 'class': 'w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500'
             }),
         }
+
+    def clean_credit_limit(self):
+        credit_limit = self.cleaned_data['credit_limit']
+        if self.instance.pk and credit_limit < self.instance.utilized_balance:
+            raise ValidationError("The credit limit cannot be lower than the currently utilized balance.")
+        return credit_limit

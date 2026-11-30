@@ -4,8 +4,10 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
+from django.db import IntegrityError, transaction
 from django.db.models import Sum, Count, Q, Avg
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 import datetime
 
 from accounts.models import User
@@ -100,8 +102,10 @@ def drawdown_create(request):
                     f"Your available credit line has been updated."
                 )
                 return redirect('loan_detail', reference_number=loan.reference_number)
-            except Exception as e:
+            except ValueError as e:
                 messages.error(request, f"Financing error: {str(e)}")
+            except IntegrityError:
+                messages.error(request, "This merchant order has already been submitted for financing.")
         else:
             messages.error(request, "Please check the form inputs and try again.")
     else:
@@ -172,15 +176,10 @@ def pay_installment(request, installment_id):
     Applies late penalties if overdue, allocates payment,
     restores revolving credit limit, and updates repayment score.
     """
-    installment = get_object_or_404(
-        InstallmentSchedule.objects.select_related('loan__borrower', 'loan__borrower__credit_line'),
-        id=installment_id
-    )
-
-    # Permission check: Borrower can only pay own installments; Admins can log payments
-    if not request.user.is_credit_admin and installment.loan.borrower != request.user:
-        messages.error(request, "Unauthorized access to that installment.")
-        return redirect('borrower_dashboard')
+    installments = InstallmentSchedule.objects.select_related('loan__borrower')
+    if not request.user.is_credit_admin:
+        installments = installments.filter(loan__borrower=request.user)
+    installment = get_object_or_404(installments, id=installment_id)
 
     if installment.status == 'PAID':
         messages.info(request, "This installment has already been settled in full.")
@@ -189,13 +188,22 @@ def pay_installment(request, installment_id):
     # Calculate prospective late penalty if overdue
     today = timezone.now().date()
     days_late = max(0, (today - installment.due_date).days)
-    prospective_penalty = Decimal('0.00')
-    if days_late > 0:
+    prospective_penalty = installment.late_penalty
+    if days_late > 0 and prospective_penalty == Decimal('0.00'):
         penalty_calc = (installment.total_due * Decimal('0.05')) + (Decimal(days_late) * Decimal('10.00'))
         prospective_penalty = penalty_calc.quantize(Decimal('0.01'))
+    outstanding_due = installment.current_total_payable + max(
+        Decimal('0.00'),
+        prospective_penalty - installment.late_penalty,
+    )
 
     if request.method == 'POST':
-        form = RepaymentForm(request.POST, installment=installment)
+        form = RepaymentForm(
+            request.POST,
+            installment=installment,
+            borrower=installment.loan.borrower,
+            outstanding_due=outstanding_due,
+        )
         if form.is_valid():
             try:
                 txn = FinancingEngine.process_repayment(
@@ -212,10 +220,16 @@ def pay_installment(request, installment_id):
                     f"Receipt #{txn.reference_number}. Available credit replenished."
                 )
                 return redirect('receipt_detail', reference_number=txn.reference_number)
-            except Exception as e:
+            except ValueError as e:
                 messages.error(request, f"Error processing repayment: {str(e)}")
+            except IntegrityError:
+                messages.error(request, "This payment reference has already been recorded.")
     else:
-        form = RepaymentForm(installment=installment)
+        form = RepaymentForm(
+            installment=installment,
+            borrower=installment.loan.borrower,
+            outstanding_due=outstanding_due,
+        )
 
     context = {
         'installment': installment,
@@ -393,7 +407,7 @@ def admin_borrower_detail(request, user_id):
     repayments = borrower.repayments.all().select_related('installment__loan')
 
     # Form for KYC review
-    kyc_form = AdminKYCReviewForm(initial={
+    kyc_form = AdminKYCReviewForm(credit_line=credit_line, initial={
         'kyc_status': borrower.kyc_status,
         'credit_limit': credit_line.credit_limit if credit_line else Decimal('20000.00'),
         'credit_tier': credit_line.credit_tier if credit_line else 'BRONZE',
@@ -412,6 +426,7 @@ def admin_borrower_detail(request, user_id):
 
 
 @credit_admin_required
+@require_POST
 def admin_kyc_review(request, user_id):
     """
     Evaluate borrower KYC, set approved revolving credit limit,
@@ -420,9 +435,9 @@ def admin_kyc_review(request, user_id):
     borrower = get_object_or_404(User, id=user_id, role='BORROWER')
     credit_line, _ = CreditLine.objects.get_or_create(borrower=borrower)
 
-    if request.method == 'POST':
-        form = AdminKYCReviewForm(request.POST)
-        if form.is_valid():
+    form = AdminKYCReviewForm(request.POST, credit_line=credit_line)
+    if form.is_valid():
+        with transaction.atomic():
             borrower.kyc_status = form.cleaned_data['kyc_status']
             borrower.kyc_notes = form.cleaned_data.get('notes', '')
             borrower.kyc_reviewed_at = timezone.now()
@@ -436,35 +451,31 @@ def admin_kyc_review(request, user_id):
             credit_line.assigned_by = request.user
             credit_line.save()
 
-            messages.success(
-                request,
-                f"KYC & Credit Line evaluation for {borrower.username} updated! "
-                f"Status: {borrower.get_kyc_status_display()}, Limit: ₱{credit_line.credit_limit:,.2f}."
-            )
-            return redirect('admin_borrower_detail', user_id=borrower.id)
-        else:
-            messages.error(request, "Please check the review form errors.")
-
+        messages.success(
+            request,
+            f"KYC & Credit Line evaluation for {borrower.username} updated! "
+            f"Status: {borrower.get_kyc_status_display()}, Limit: ₱{credit_line.credit_limit:,.2f}."
+        )
+    else:
+        messages.error(request, f"Review not saved:{form.errors.as_text()}")
     return redirect('admin_borrower_detail', user_id=borrower.id)
 
 
 @credit_admin_required
+@require_POST
 def admin_adjust_credit_limit(request, user_id):
     """Quick adjust credit ceiling and tier."""
     borrower = get_object_or_404(User, id=user_id, role='BORROWER')
     credit_line, _ = CreditLine.objects.get_or_create(borrower=borrower)
 
-    if request.method == 'POST':
-        form = AdjustCreditLimitForm(request.POST, instance=credit_line)
-        if form.is_valid():
-            cl = form.save(commit=False)
-            cl.assigned_by = request.user
-            cl.save()
-            messages.success(request, f"Credit line for {borrower.username} adjusted to ₱{cl.credit_limit:,.2f}.")
-            return redirect('admin_borrower_detail', user_id=borrower.id)
-        else:
-            messages.error(request, "Failed to adjust credit limit.")
-
+    form = AdjustCreditLimitForm(request.POST, instance=credit_line)
+    if form.is_valid():
+        cl = form.save(commit=False)
+        cl.assigned_by = request.user
+        cl.save()
+        messages.success(request, f"Credit line for {borrower.username} adjusted to ₱{cl.credit_limit:,.2f}.")
+    else:
+        messages.error(request, f"Credit limit was not changed:{form.errors.as_text()}")
     return redirect('admin_borrower_detail', user_id=borrower.id)
 
 

@@ -84,10 +84,11 @@ The project is built specifically for **PostgreSQL** or **Supabase** via `psycop
 3. Copy the URI and place it inside your `.env` file in the project root:
    ```env
    DATABASE_URL=postgresql://postgres.[YOUR-PROJECT-REF]:[YOUR-PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres?sslmode=require
-   SECRET_KEY=django-insecure-flexipay-credit-line-system-2026-super-secure-key
-   DEBUG=True
+   SECRET_KEY=replace-with-a-random-secret
+   DEBUG=False
    ALLOWED_HOSTS=localhost,127.0.0.1
    ```
+   Generate `SECRET_KEY` with `python -c "import secrets; print(secrets.token_urlsafe(50))"`. Keep `.env` local and never commit it.
 
 ### Using Local PostgreSQL
 If you have a local PostgreSQL server running on port 5432:
@@ -131,4 +132,4 @@ Visit: [http://127.0.0.1:8000/](http://127.0.0.1:8000/)
 ```bash
 python manage.py test
 ```
-All 16 unit tests test registration, hashed passwords, login/logout, role dashboard redirection, URL protection, profile isolation, credit calculations, drawdown creation, real-time limit restoral, late penalty formulas, and CSV exports.
+The Django test suite covers registration, authentication, role access, profile isolation, drawdown validation and privacy, payment balance enforcement, financing calculations, limit restoration, penalties, and CSV exports.

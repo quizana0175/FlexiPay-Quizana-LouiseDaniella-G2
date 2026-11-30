@@ -38,6 +38,24 @@ class UserAccountRegistrationTests(TestCase):
         # Credit line auto-created
         self.assertTrue(hasattr(user, 'credit_line'))
 
+    def test_registration_cannot_assign_admin_role(self):
+        response = self.client.post(reverse('register'), {
+            'username': 'untrusted_admin',
+            'email': 'untrusted_admin@example.com',
+            'first_name': 'New',
+            'last_name': 'Borrower',
+            'password': 'StrongDistinctPassword8!',
+            'confirm_password': 'StrongDistinctPassword8!',
+            'role': 'ADMIN',
+            'employment_status': 'EMPLOYED',
+            'monthly_income': '30000.00',
+            'id_type': 'NATIONAL_ID',
+        })
+        self.assertEqual(response.status_code, 302)
+        user = User.objects.get(username='untrusted_admin')
+        self.assertEqual(user.role, 'BORROWER')
+        self.assertFalse(user.is_staff)
+
     def test_registration_password_mismatch_fails(self):
         """Registration fails when password and confirm_password do not match."""
         response = self.client.post(reverse('register'), {
@@ -150,6 +168,16 @@ class AuthenticationAndRoleDashboardTests(TestCase):
         res2 = self.client.get(reverse('admin_dashboard'))
         self.assertEqual(res2.status_code, 302)
         self.assertTrue(reverse('login') in res2.url)
+
+    def test_logout_requires_post(self):
+        self.client.force_login(self.borrower)
+        response = self.client.get(reverse('logout'))
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue('_auth_user_id' in self.client.session)
+
+        response = self.client.post(reverse('logout'))
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse('_auth_user_id' in self.client.session)
 
 
 class UserProfileIsolationTests(TestCase):

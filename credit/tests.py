@@ -1,11 +1,13 @@
 import datetime
 from decimal import Decimal
-from django.test import TestCase, Client
+from django.test import TestCase, Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
+from django.contrib.auth.models import AnonymousUser
 from accounts.models import User
 from credit.models import CreditLine, ProductCategory, PurchaseDrawdown, InstallmentSchedule, RepaymentTransaction
 from credit.services import FinancingEngine
+from flexipay_project.urls import custom_500
 
 
 class FinancingEngineTests(TestCase):
@@ -197,3 +199,157 @@ class CreditAdminViewsAndReportsTests(TestCase):
         res_overdue_csv = self.client.get(reverse('export_overdue_csv'))
         self.assertEqual(res_overdue_csv.status_code, 200)
         self.assertEqual(res_overdue_csv['Content-Type'], 'text/csv')
+
+
+class DrawdownAndPaymentAccessTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.borrower = User.objects.create_user(
+            username='drawdown_borrower',
+            email='drawdown@example.com',
+            password='StrongDistinctPassword8!',
+            role='BORROWER',
+            kyc_status='VERIFIED',
+        )
+        self.other_borrower = User.objects.create_user(
+            username='other_borrower',
+            email='other@example.com',
+            password='StrongDistinctPassword8!',
+            role='BORROWER',
+        )
+        self.credit_line = self.borrower.credit_line
+        self.credit_line.credit_limit = Decimal('20000.00')
+        self.credit_line.status = 'ACTIVE'
+        self.credit_line.save()
+        self.category = ProductCategory.objects.create(name='Home', code='home')
+
+    def drawdown_data(self, **overrides):
+        data = {
+            'merchant_name': 'Example Merchant',
+            'order_number': 'ORD-100',
+            'category': self.category.pk,
+            'item_description': 'A household item',
+            'purchase_amount': '1000.00',
+            'tenure_months': '3',
+        }
+        data.update(overrides)
+        return data
+
+    def create_loan(self, **overrides):
+        return FinancingEngine.create_drawdown(
+            borrower=self.borrower,
+            merchant_name='Example Merchant',
+            order_number='ORD-100',
+            category=self.category,
+            item_description='A household item',
+            purchase_amount=Decimal('1000.00'),
+            tenure_months=3,
+            **overrides,
+        )
+
+    def test_valid_drawdown_form_creates_loan_and_redirects(self):
+        self.client.force_login(self.borrower)
+        response = self.client.post(reverse('drawdown_create'), self.drawdown_data())
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(PurchaseDrawdown.objects.filter(borrower=self.borrower).count(), 1)
+
+    def test_invalid_drawdown_amount_is_rejected_server_side(self):
+        self.client.force_login(self.borrower)
+        response = self.client.post(
+            reverse('drawdown_create'),
+            self.drawdown_data(purchase_amount='-10.00'),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(PurchaseDrawdown.objects.filter(borrower=self.borrower).exists())
+        self.assertTrue(response.context['form'].has_error('purchase_amount'))
+
+    def test_duplicate_merchant_order_is_rejected(self):
+        self.client.force_login(self.borrower)
+        self.client.post(reverse('drawdown_create'), self.drawdown_data())
+        response = self.client.post(
+            reverse('drawdown_create'),
+            self.drawdown_data(merchant_name='example merchant', order_number='ord-100'),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(PurchaseDrawdown.objects.filter(borrower=self.borrower).count(), 1)
+        self.assertContains(response, 'already been submitted')
+
+    def test_drawdown_requires_login(self):
+        response = self.client.get(reverse('drawdown_create'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('login'), response.url)
+
+    def test_borrower_cannot_view_another_borrowers_loan(self):
+        loan = self.create_loan()
+        self.client.force_login(self.other_borrower)
+        response = self.client.get(reverse('loan_detail', args=[loan.reference_number]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_borrower_cannot_pay_another_borrowers_installment(self):
+        loan = self.create_loan()
+        installment = loan.installments.first()
+        self.client.force_login(self.other_borrower)
+        response = self.client.get(reverse('pay_installment', args=[installment.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_repayment_cannot_exceed_outstanding_balance(self):
+        loan = self.create_loan()
+        installment = loan.installments.first()
+        with self.assertRaises(ValueError):
+            FinancingEngine.process_repayment(
+                installment=installment,
+                amount_paid=installment.current_total_payable + Decimal('0.01'),
+                payment_method='GCASH',
+                payment_reference='OVERPAY-001',
+            )
+        self.assertFalse(RepaymentTransaction.objects.exists())
+
+    def test_partial_repayments_settle_only_the_remaining_balance(self):
+        loan = self.create_loan()
+        installment = loan.installments.first()
+        first_payment = (installment.total_due / 2).quantize(Decimal('0.01'))
+        FinancingEngine.process_repayment(
+            installment=installment,
+            amount_paid=first_payment,
+            payment_method='GCASH',
+            payment_reference='PARTIAL-001',
+        )
+        installment.refresh_from_db()
+        remaining = installment.current_total_payable
+        FinancingEngine.process_repayment(
+            installment=installment,
+            amount_paid=remaining,
+            payment_method='GCASH',
+            payment_reference='PARTIAL-002',
+        )
+        installment.refresh_from_db()
+        self.assertEqual(installment.status, 'PAID')
+        self.assertEqual(installment.amount_paid, installment.total_due)
+
+    def test_paid_installment_cannot_be_paid_twice(self):
+        loan = self.create_loan()
+        installment = loan.installments.first()
+        FinancingEngine.process_repayment(
+            installment=installment,
+            amount_paid=installment.total_due,
+            payment_method='GCASH',
+            payment_reference='SETTLE-001',
+        )
+        with self.assertRaises(ValueError):
+            FinancingEngine.process_repayment(
+                installment=installment,
+                amount_paid=Decimal('1.00'),
+                payment_method='GCASH',
+                payment_reference='SETTLE-002',
+            )
+
+    def test_unmatched_url_uses_custom_not_found_page(self):
+        response = self.client.get('/not-a-real-route/')
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, 'Page not found', status_code=404)
+
+    def test_server_error_handler_renders_custom_page(self):
+        request = RequestFactory().get('/')
+        request.user = AnonymousUser()
+        response = custom_500(request)
+        self.assertContains(response, 'Something went wrong', status_code=500)

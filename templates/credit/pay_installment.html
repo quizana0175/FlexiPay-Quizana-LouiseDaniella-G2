@@ -73,6 +73,16 @@
                     {% endfor %}
                 </div>
             {% endif %}
+            {% if form.errors %}
+                <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs" role="alert">
+                    <p class="font-bold">Please correct the highlighted fields:</p>
+                    <ul class="list-disc pl-5 mt-1">
+                        {% for field in form %}{% for error in field.errors %}
+                            <li>{{ field.label }}: {{ error }}</li>
+                        {% endfor %}{% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -103,7 +113,7 @@
                 <i data-lucide="refresh-cw" class="w-5 h-5 flex-shrink-0 text-emerald-600 mt-0.5"></i>
                 <div>
                     <span class="font-bold">Real-Time Credit Limit Restoral:</span>
-                    Upon confirming this payment, <strong>₱{{ installment.principal_amount|intcomma }}</strong> of principal will immediately be restored to your available spending line.
+                    The principal portion of this payment will be restored to your available spending line after allocation.
                 </div>
             </div>
 

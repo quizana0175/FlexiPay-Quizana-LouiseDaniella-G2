@@ -2,6 +2,8 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.db import transaction
+from django.views.decorators.http import require_POST
 from .models import User
 from .forms import UserRegistrationForm, UserLoginForm, UserProfileUpdateForm
 from credit.models import CreditLine
@@ -28,7 +30,8 @@ def register_view(request):
     if request.method == 'POST':
         form = UserRegistrationForm(request.POST)
         if form.is_valid():
-            user = form.save()
+            with transaction.atomic():
+                user = form.save()
             messages.success(
                 request,
                 f"Welcome to FlexiPay, {user.first_name or user.username}! Your account has been registered successfully. You can now log in."
@@ -66,6 +69,7 @@ def login_view(request):
 
 
 @login_required
+@require_POST
 def logout_view(request):
     """
     Ends user session and redirects to login with confirmation message.

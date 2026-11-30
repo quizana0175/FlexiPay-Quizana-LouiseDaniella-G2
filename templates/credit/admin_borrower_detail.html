@@ -97,7 +97,7 @@
                     <div class="col-span-2 pt-2 border-t border-slate-100 flex items-center justify-between">
                         <span class="text-slate-400">Attached ID Document:</span>
                         {% if borrower.id_document %}
-                            <a href="{{ borrower.id_document.url }}" target="_blank" class="px-3 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold hover:bg-brand-100 transition flex items-center">
+                            <a href="{% url 'view_id_document' borrower.pk %}" target="_blank" class="px-3 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold hover:bg-brand-100 transition flex items-center">
                                 <i data-lucide="external-link" class="w-3.5 h-3.5 mr-1"></i> Inspect Document
                             </a>
                         {% else %}

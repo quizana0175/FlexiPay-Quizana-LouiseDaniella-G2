@@ -8,4 +8,6 @@ urlpatterns = [
     path('dashboard/', views.dashboard_redirect, name='dashboard_redirect'),
     path('profile/', views.profile_view, name='profile'),
     path('profile/edit/', views.profile_edit_view, name='profile_edit'),
+    path('users/<int:user_id>/id-document/', views.view_id_document, name='view_id_document'),
+    path('users/<int:user_id>/profile-photo/', views.view_profile_photo, name='view_profile_photo'),
 ]

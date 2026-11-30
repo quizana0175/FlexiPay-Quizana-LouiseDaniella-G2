@@ -1,9 +1,12 @@
+import mimetypes
+
 from django.shortcuts import render, redirect, get_object_or_404
+from django.http import FileResponse, Http404
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from .models import User
 from .forms import UserRegistrationForm, UserLoginForm, UserProfileUpdateForm
 from credit.models import CreditLine
@@ -108,6 +111,57 @@ def profile_view(request):
         'credit_line': credit_line,
     }
     return render(request, 'accounts/profile.html', context)
+
+
+def _serve_user_upload(request, user_id, field_name, allowed_content_types):
+    document_owner = get_object_or_404(User, pk=user_id)
+    if document_owner.pk != request.user.pk and not request.user.is_credit_admin:
+        raise Http404
+
+    uploaded_file = getattr(document_owner, field_name)
+    if not uploaded_file:
+        raise Http404
+
+    content_type, _ = mimetypes.guess_type(uploaded_file.name)
+    if content_type not in allowed_content_types:
+        raise Http404
+
+    try:
+        document_file = uploaded_file.open('rb')
+    except FileNotFoundError:
+        raise Http404
+
+    response = FileResponse(
+        document_file,
+        content_type=content_type,
+        as_attachment=False,
+        filename=uploaded_file.name.rsplit('/', 1)[-1],
+    )
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@login_required
+@require_GET
+def view_id_document(request, user_id):
+    return _serve_user_upload(
+        request,
+        user_id,
+        'id_document',
+        {'application/pdf', 'image/jpeg', 'image/png', 'image/webp'},
+    )
+
+
+@login_required
+@require_GET
+def view_profile_photo(request, user_id):
+    return _serve_user_upload(
+        request,
+        user_id,
+        'profile_photo',
+        {'image/jpeg', 'image/png', 'image/webp'},
+    )
 
 
 @login_required

@@ -25,7 +25,7 @@
             <div class="bg-white rounded-3xl p-6 border border-slate-200 text-center shadow-sm">
                 <div class="relative w-28 h-28 mx-auto mb-4">
                     {% if profile_user.profile_photo %}
-                        <img src="{{ profile_user.profile_photo.url }}" alt="{{ profile_user.username }}" class="w-full h-full rounded-full object-cover border-4 border-slate-100 shadow">
+                        <img src="{% url 'view_profile_photo' profile_user.pk %}" alt="{{ profile_user.username }}" class="w-full h-full rounded-full object-cover border-4 border-slate-100 shadow">
                     {% else %}
                         <div class="w-full h-full rounded-full bg-slate-100 border-4 border-slate-50 flex items-center justify-center text-slate-500 text-3xl font-extrabold uppercase">
                             {{ profile_user.first_name|default:profile_user.username|slice:":2" }}
@@ -126,7 +126,7 @@
                     <div>
                         <span class="text-slate-400 block mb-0.5">ID Document File</span>
                         {% if profile_user.id_document %}
-                            <a href="{{ profile_user.id_document.url }}" target="_blank" class="text-brand-600 hover:underline font-semibold flex items-center">
+                            <a href="{% url 'view_id_document' profile_user.pk %}" target="_blank" class="text-brand-600 hover:underline font-semibold flex items-center">
                                 <i data-lucide="file-text" class="w-3.5 h-3.5 mr-1"></i>
                                 View Uploaded Document
                             </a>

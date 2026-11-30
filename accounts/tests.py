@@ -1,6 +1,11 @@
 from decimal import Decimal
-from django.test import TestCase, Client
+from io import BytesIO
+import tempfile
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, Client, override_settings
 from django.urls import reverse
+from PIL import Image
 from accounts.models import User
 from credit.models import CreditLine
 
@@ -220,3 +225,127 @@ class UserProfileIsolationTests(TestCase):
         self.assertEqual(self.user.first_name, 'Updated')
         self.assertEqual(self.user.email, 'updated_email@test.com')
         self.assertEqual(self.user.monthly_income, Decimal('45000.00'))
+
+    def attach_test_upload(self, user, field_name, filename, content, content_type):
+        temporary_media = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_media.cleanup)
+        media_settings = override_settings(MEDIA_ROOT=temporary_media.name)
+        media_settings.enable()
+        self.addCleanup(media_settings.disable)
+
+        getattr(user, field_name).save(
+            filename,
+            SimpleUploadedFile(filename, content, content_type=content_type),
+            save=True,
+        )
+
+    def attach_test_document(self, user):
+        self.attach_test_upload(
+            user,
+            'id_document',
+            'identity.png',
+            b'test image data',
+            'image/png',
+        )
+
+    @staticmethod
+    def create_test_png():
+        image_buffer = BytesIO()
+        Image.new('RGB', (1, 1), color='blue').save(image_buffer, format='PNG')
+        return image_buffer.getvalue()
+
+    def test_owner_can_view_uploaded_id_document(self):
+        self.attach_test_document(self.user)
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('view_id_document', args=[self.user.pk]))
+        self.addCleanup(response.close)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'image/png')
+        self.assertIn('inline', response['Content-Disposition'])
+        self.assertEqual(response['Cache-Control'], 'private, no-store')
+        self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(b''.join(response.streaming_content), b'test image data')
+
+    def test_other_borrower_cannot_view_uploaded_id_document(self):
+        self.attach_test_document(self.user)
+        other_user = User.objects.create_user(
+            username='other_profile_user',
+            email='other-profile@test.com',
+            password='Password123!',
+            role='BORROWER',
+        )
+        self.client.force_login(other_user)
+
+        response = self.client.get(reverse('view_id_document', args=[self.user.pk]))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_credit_admin_can_view_borrower_id_document(self):
+        self.attach_test_document(self.user)
+        admin = User.objects.create_user(
+            username='document_admin',
+            email='document-admin@test.com',
+            password='Password123!',
+            role='ADMIN',
+            is_staff=True,
+        )
+        self.client.force_login(admin)
+
+        response = self.client.get(reverse('view_id_document', args=[self.user.pk]))
+        self.addCleanup(response.close)
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_viewing_uploaded_document_requires_login(self):
+        response = self.client.get(reverse('view_id_document', args=[self.user.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('login'), response.url)
+
+    def test_missing_uploaded_document_returns_not_found(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('view_id_document', args=[self.user.pk]))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_owner_can_view_profile_photo(self):
+        image_content = self.create_test_png()
+        self.attach_test_upload(
+            self.user,
+            'profile_photo',
+            'avatar.png',
+            image_content,
+            'image/png',
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('view_profile_photo', args=[self.user.pk]))
+        self.addCleanup(response.close)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'image/png')
+        self.assertIn('inline', response['Content-Disposition'])
+        self.assertEqual(b''.join(response.streaming_content), image_content)
+
+    def test_other_borrower_cannot_view_profile_photo(self):
+        self.attach_test_upload(
+            self.user,
+            'profile_photo',
+            'avatar.png',
+            self.create_test_png(),
+            'image/png',
+        )
+        other_user = User.objects.create_user(
+            username='other_photo_user',
+            email='other-photo@test.com',
+            password='Password123!',
+            role='BORROWER',
+        )
+        self.client.force_login(other_user)
+
+        response = self.client.get(reverse('view_profile_photo', args=[self.user.pk]))
+
+        self.assertEqual(response.status_code, 404)

@@ -104,6 +104,16 @@
                             <span class="text-slate-400">No file uploaded</span>
                         {% endif %}
                     </div>
+                    <div class="col-span-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+                        <span class="text-slate-400">Proof of Income:</span>
+                        {% if borrower.income_document %}
+                            <a href="{% url 'view_income_document' borrower.pk %}" target="_blank" class="px-3 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold hover:bg-brand-100 transition flex items-center">
+                                <i data-lucide="external-link" class="w-3.5 h-3.5 mr-1"></i> Inspect Proof of Income
+                            </a>
+                        {% else %}
+                            <span class="text-slate-400">No file uploaded</span>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
 

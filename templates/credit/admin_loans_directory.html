@@ -18,7 +18,7 @@
 
     <!-- Filter Form -->
     <form method="GET" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
             <div class="lg:col-span-2">
                 <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Search Keyword</label>
                 <div class="relative">
@@ -43,9 +43,19 @@
                 <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Loan Status</label>
                 <select name="status" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
                     <option value="">All Statuses</option>
-                    <option value="ACTIVE" {% if status_filter == 'ACTIVE' %}selected{% endif %}>Active / Ongoing</option>
-                    <option value="COMPLETED" {% if status_filter == 'COMPLETED' %}selected{% endif %}>Fully Settled</option>
-                    <option value="DEFAULTED" {% if status_filter == 'DEFAULTED' %}selected{% endif %}>Delinquent / Overdue</option>
+                    {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Payment Progress</label>
+                <select name="progress" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+                    <option value="">Any Progress</option>
+                    {% for value, label in progress_choices %}
+                        <option value="{{ value }}" {% if progress_filter == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
                 </select>
             </div>
 

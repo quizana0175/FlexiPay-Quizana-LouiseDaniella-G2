@@ -1,0 +1,31 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> pick this repo.
+# Values marked "sync: false" are secrets: Render asks you to type them in once.
+services:
+  - type: web
+    name: flexipay
+    runtime: python
+    plan: free
+    branch: main
+    # If manage.py is NOT at the top of your GitHub repo, set rootDir to the
+    # folder that contains it, e.g.:
+    # rootDir: FlexiPay-Quizana-LouiseDaniella-G2
+    buildCommand: bash build.sh
+    startCommand: gunicorn flexipay_project.wsgi:application
+    healthCheckPath: /healthz/
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        sync: false
+      - key: SUPABASE_S3_ENDPOINT
+        sync: false
+      - key: SUPABASE_S3_REGION
+        sync: false
+      - key: SUPABASE_S3_ACCESS_KEY_ID
+        sync: false
+      - key: SUPABASE_S3_SECRET_ACCESS_KEY
+        sync: false

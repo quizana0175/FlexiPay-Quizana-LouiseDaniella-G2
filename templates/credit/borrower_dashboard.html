@@ -139,6 +139,19 @@
 
     </div>
 
+    {% if pending_loans %}
+        <div class="bg-amber-50 border border-amber-200 rounded-3xl p-5 text-xs text-amber-900 space-y-2">
+            <div class="flex items-center space-x-2 font-bold text-sm">
+                <i data-lucide="hourglass" class="w-4 h-4 text-amber-600"></i>
+                <span>{{ pending_loans|length }} financing request(s) awaiting approval</span>
+            </div>
+            {% for loan in pending_loans %}
+                <a href="{% url 'loan_detail' loan.reference_number %}" class="block hover:underline">#{{ loan.reference_number }} &bull; {{ loan.merchant_name }} &bull; ₱{{ loan.purchase_amount }} over {{ loan.tenure_months }} month(s)</a>
+            {% endfor %}
+            <p class="text-amber-700">These amounts are held against your available credit until a credit administrator reviews them.</p>
+        </div>
+    {% endif %}
+
     <!-- Middle Grid: Upcoming Installments Due & Active Purchases -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
         

@@ -10,6 +10,12 @@ from credit.services import FinancingEngine
 from flexipay_project.urls import custom_500
 
 
+def create_active_loan(**kwargs):
+    """Submit a drawdown and approve it, as a credit administrator would."""
+    loan = FinancingEngine.create_drawdown(**kwargs)
+    return FinancingEngine.approve_drawdown(loan)
+
+
 class FinancingEngineTests(TestCase):
     def setUp(self):
         self.borrower = User.objects.create_user(
@@ -58,7 +64,7 @@ class FinancingEngineTests(TestCase):
 
     def test_create_drawdown_deducts_available_credit_in_real_time(self):
         """Creating a purchase loan immediately deducts drawn amount from available credit."""
-        loan = FinancingEngine.create_drawdown(
+        loan = create_active_loan(
             borrower=self.borrower,
             merchant_name='Shopee Mall',
             order_number='SP-12345',
@@ -81,7 +87,7 @@ class FinancingEngineTests(TestCase):
     def test_drawdown_exceeding_credit_limit_fails(self):
         """Drawdown fails if order amount exceeds real-time available limit."""
         with self.assertRaises(ValueError):
-            FinancingEngine.create_drawdown(
+            create_active_loan(
                 borrower=self.borrower,
                 merchant_name='Lazada PH',
                 order_number='LZD-99999',
@@ -93,7 +99,7 @@ class FinancingEngineTests(TestCase):
 
     def test_repayment_settlement_and_balance_restoral(self):
         """Repayment settles installment, restores credit limit in real time, and boosts score."""
-        loan = FinancingEngine.create_drawdown(
+        loan = create_active_loan(
             borrower=self.borrower,
             merchant_name='Power Mac',
             order_number='PMC-888',
@@ -130,7 +136,7 @@ class FinancingEngineTests(TestCase):
 
     def test_overdue_penalty_and_delinquency_handling(self):
         """Overdue installments calculate late penalty formula and adjust repayment score."""
-        loan = FinancingEngine.create_drawdown(
+        loan = create_active_loan(
             borrower=self.borrower,
             merchant_name='Merchant Test',
             order_number='ORD-OVERDUE-01',
@@ -236,7 +242,7 @@ class DrawdownAndPaymentAccessTests(TestCase):
         return data
 
     def create_loan(self, **overrides):
-        return FinancingEngine.create_drawdown(
+        return create_active_loan(
             borrower=self.borrower,
             merchant_name='Example Merchant',
             order_number='ORD-100',
@@ -346,7 +352,7 @@ class DrawdownAndPaymentAccessTests(TestCase):
     def test_unmatched_url_uses_custom_not_found_page(self):
         response = self.client.get('/not-a-real-route/')
         self.assertEqual(response.status_code, 404)
-        self.assertContains(response, 'Page not found', status_code=404)
+        self.assertContains(response, "Can't Loan Here!", status_code=404)
 
     def test_server_error_handler_renders_custom_page(self):
         request = RequestFactory().get('/')

@@ -171,6 +171,9 @@ class Command(BaseCommand):
                 purchase_amount=Decimal('15000.00'),
                 tenure_months=3
             )
+            loan_maria = FinancingEngine.approve_drawdown(
+                loan_maria, approved_by=admin_user, notes='Within limit; KYC verified.'
+            )
 
             # Settle Installment #1 for Maria to test payment receipt & balance restoral
             inst_1 = loan_maria.installments.get(installment_number=1)
@@ -184,6 +187,18 @@ class Command(BaseCommand):
             )
             self.stdout.write(self.style.SUCCESS("✓ Created loan for Maria Santos with 1 installment settled via GCash."))
 
+            # A second request left pending so the admin approval queue has something to review
+            FinancingEngine.create_drawdown(
+                borrower=maria,
+                merchant_name='Lazada Philippines',
+                order_number='LZD-202612-5521',
+                category=created_categories['electronics'],
+                item_description='Logitech MX Master 3S Wireless Mouse',
+                purchase_amount=Decimal('5490.00'),
+                tenure_months=1
+            )
+            self.stdout.write(self.style.SUCCESS("✓ Created a pending financing request for Maria Santos (awaiting approval)."))
+
         # 7. Create overdue loan for Robert Lim (to demonstrate late penalty calculation & reports)
         if not PurchaseDrawdown.objects.filter(borrower=robert).exists():
             loan_robert = FinancingEngine.create_drawdown(
@@ -195,6 +210,9 @@ class Command(BaseCommand):
                 purchase_amount=Decimal('14000.00'),
                 tenure_months=3
             )
+            loan_robert = FinancingEngine.approve_drawdown(
+                loan_robert, approved_by=admin_user, notes='Approved at Bronze tier.'
+            )
 
             # Backdate Installment #1 to 14 days ago to make it overdue
             inst_robert_1 = loan_robert.installments.get(installment_number=1)
@@ -203,6 +221,8 @@ class Command(BaseCommand):
             # 5% of total due + ₱10/day overdue
             inst_robert_1.late_penalty = (inst_robert_1.total_due * Decimal('0.05')) + (Decimal(14) * Decimal('10.00'))
             inst_robert_1.save()
+            # Let the delinquency sweep apply the score penalty and status rules
+            FinancingEngine.sync_overdue_status()
             self.stdout.write(self.style.SUCCESS("✓ Created overdue delinquent loan for Robert Lim with late penalty."))
 
         self.stdout.write(self.style.SUCCESS("\n========================================================"))

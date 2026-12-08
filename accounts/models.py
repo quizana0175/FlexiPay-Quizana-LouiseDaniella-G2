@@ -1,7 +1,7 @@
 import os
 from django.db import models
 from django.contrib.auth.models import AbstractUser
-from django.core.validators import MinValueValidator, MaxValueValidator
+from django.core.validators import MinValueValidator, MaxValueValidator, FileExtensionValidator
 
 
 class User(AbstractUser):
@@ -61,6 +61,13 @@ class User(AbstractUser):
     )
     id_number = models.CharField(max_length=50, blank=True, null=True)
     id_document = models.FileField(upload_to='kyc_docs/', blank=True, null=True)
+    income_document = models.FileField(
+        upload_to='income_docs/',
+        blank=True,
+        null=True,
+        validators=[FileExtensionValidator(['pdf', 'jpg', 'jpeg', 'png', 'webp'])],
+        help_text='Proof of income: payslip, certificate of employment, ITR, or bank statement.'
+    )
     kyc_status = models.CharField(
         max_length=20,
         choices=KYC_STATUS_CHOICES,

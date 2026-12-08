@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+
+{% block title %}Product Financing Categories | FlexiPay Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+
+    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+            <h1 class="text-2xl font-extrabold text-slate-900">Product Financing Categories</h1>
+            <p class="text-xs text-slate-500 mt-1">Create, rename and retire the purchase categories borrowers choose when converting an order into installments.</p>
+        </div>
+        <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">{{ categories|length }} Categor{{ categories|length|pluralize:"y,ies" }}</span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <!-- Category form -->
+        <div class="lg:col-span-5">
+            <form method="POST" action="{% url 'admin_categories' %}" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4 text-xs">
+                {% csrf_token %}
+                <h3 class="text-base font-bold text-slate-900">{% if editing %}Edit "{{ editing.name }}"{% else %}Add a Category{% endif %}</h3>
+                {% if editing %}<input type="hidden" name="category_id" value="{{ editing.pk }}">{% endif %}
+                {% for field in form %}
+                    <div>
+                        <label for="{{ field.id_for_label }}" class="block font-bold text-slate-700 uppercase tracking-wider mb-1">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.help_text %}<p class="text-[11px] text-slate-400 mt-1">{{ field.help_text }}</p>{% endif %}
+                        {% for error in field.errors %}<p class="text-[11px] text-rose-600 mt-1">{{ error }}</p>{% endfor %}
+                    </div>
+                {% endfor %}
+                <div class="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100">
+                    {% if editing %}
+                        <a href="{% url 'admin_categories' %}" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">Cancel</a>
+                    {% endif %}
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-md shadow-brand-500/20 transition">
+                        {% if editing %}Save Changes{% else %}Add Category{% endif %}
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Category list -->
+        <div class="lg:col-span-7 bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100">
+                    <tr>
+                        <th class="py-3.5 px-4">Category</th>
+                        <th class="py-3.5 px-4">Code</th>
+                        <th class="py-3.5 px-4 text-center">Loans</th>
+                        <th class="py-3.5 px-4 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for c in categories %}
+                        <tr class="hover:bg-slate-50/60">
+                            <td class="py-3.5 px-4">
+                                <div class="flex items-center space-x-2">
+                                    <i data-lucide="{{ c.icon }}" class="w-4 h-4 text-brand-600"></i>
+                                    <span class="font-bold text-slate-900">{{ c.name }}</span>
+                                </div>
+                                {% if c.description %}<div class="text-[11px] text-slate-400 mt-0.5">{{ c.description }}</div>{% endif %}
+                            </td>
+                            <td class="py-3.5 px-4 font-mono">{{ c.code }}</td>
+                            <td class="py-3.5 px-4 text-center font-bold">{{ c.loan_count }}</td>
+                            <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                                <a href="{% url 'admin_categories' %}?edit={{ c.pk }}" class="px-3 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold hover:bg-brand-100">Edit</a>
+                                {% if not c.loan_count %}
+                                    <form method="POST" action="{% url 'admin_category_delete' c.pk %}" class="inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="px-3 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">Delete</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4" class="py-8 text-center text-slate-400">No categories yet. Add the first one on the left.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

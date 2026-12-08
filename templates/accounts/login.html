@@ -15,25 +15,6 @@
             <p class="text-xs text-slate-500">Sign in to access your revolving credit line or portfolio</p>
         </div>
 
-        <!-- Quick-Fill Demo Buttons for Evaluators -->
-        <div class="p-3.5 rounded-2xl bg-brand-50/50 border border-brand-100 space-y-2">
-            <span class="text-[11px] font-bold text-brand-800 uppercase tracking-wider block text-center">Quick Demo Accounts</span>
-            <div class="grid grid-cols-2 gap-2">
-                <button type="button" onclick="fillCredentials('credit_admin', 'AdminPassword123!')" class="py-1.5 px-2.5 rounded-lg bg-white border border-slate-200 hover:border-brand-800 hover:bg-brand-50 text-left text-xs transition">
-                    <span class="font-bold text-brand-950 block text-[11px]">Credit Admin</span>
-                    <span class="text-[10px] text-slate-400">credit_admin</span>
-                </button>
-                <button type="button" onclick="fillCredentials('maria_santos', 'Borrower123!')" class="py-1.5 px-2.5 rounded-lg bg-white border border-slate-200 hover:border-brand-600 hover:bg-brand-50 text-left text-xs transition">
-                    <span class="font-bold text-brand-700 block text-[11px]">Verified Borrower</span>
-                    <span class="text-[10px] text-slate-400">maria_santos</span>
-                </button>
-            </div>
-            <button type="button" onclick="fillCredentials('robert_lim', 'Borrower123!')" class="w-full py-1.5 px-2.5 rounded-lg bg-white border border-slate-200 hover:border-rose-500 hover:bg-rose-50 text-left text-xs transition">
-                <span class="font-bold text-rose-700 block text-[11px]">Delinquent Borrower (Overdue Test)</span>
-                <span class="text-[10px] text-slate-400">robert_lim (Test late penalties & collections)</span>
-            </button>
-        </div>
-
         <form method="POST" action="{% url 'login' %}" class="space-y-4">
             {% csrf_token %}
 
@@ -67,13 +48,4 @@
         </form>
     </div>
 </div>
-{% endblock %}
-
-{% block extra_scripts %}
-<script>
-    function fillCredentials(username, password) {
-        document.querySelector('input[name="username_or_email"]').value = username;
-        document.querySelector('input[name="password"]').value = password;
-    }
-</script>
 {% endblock %}

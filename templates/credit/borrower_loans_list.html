@@ -17,6 +17,9 @@
             <a href="{% url 'borrower_loans_list' %}" class="px-3 py-1.5 rounded-xl text-xs font-bold {% if not status_filter %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %} transition">
                 All Loans
             </a>
+            <a href="{% url 'borrower_loans_list' %}?status=PENDING" class="px-3 py-1.5 rounded-xl text-xs font-bold {% if status_filter == 'PENDING' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %} transition">
+                Pending Approval
+            </a>
             <a href="{% url 'borrower_loans_list' %}?status=ACTIVE" class="px-3 py-1.5 rounded-xl text-xs font-bold {% if status_filter == 'ACTIVE' %}bg-brand-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %} transition">
                 Active Ongoing
             </a>

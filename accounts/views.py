@@ -126,9 +126,12 @@ def _serve_user_upload(request, user_id, field_name, allowed_content_types):
     if content_type not in allowed_content_types:
         raise Http404
 
+    # exists() works for both the local disk and Supabase Storage (S3)
+    if not uploaded_file.storage.exists(uploaded_file.name):
+        raise Http404
     try:
         document_file = uploaded_file.open('rb')
-    except FileNotFoundError:
+    except OSError:
         raise Http404
 
     response = FileResponse(
@@ -149,6 +152,17 @@ def view_id_document(request, user_id):
         request,
         user_id,
         'id_document',
+        {'application/pdf', 'image/jpeg', 'image/png', 'image/webp'},
+    )
+
+
+@login_required
+@require_GET
+def view_income_document(request, user_id):
+    return _serve_user_upload(
+        request,
+        user_id,
+        'income_document',
         {'application/pdf', 'image/jpeg', 'image/png', 'image/webp'},
     )
 

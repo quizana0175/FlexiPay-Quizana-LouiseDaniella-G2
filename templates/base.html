@@ -1,7 +1,7 @@
 {% load static %}
 {% load humanize %}
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-slate-50">
+<html lang="en" class="comic h-full bg-slate-50">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -42,11 +42,24 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@300;400;700&display=swap" rel="stylesheet">
+
+    <!-- Comic Dark theme (overrides the Tailwind utility colors used across templates) -->
+    {% include "partials/comic_theme.html" %}
+
+    <!-- Chart.js defaults for the dark theme -->
+    <script>
+        if (window.Chart) {
+            Chart.defaults.color = '#a9c4b3';
+            Chart.defaults.borderColor = 'rgba(134, 239, 172, 0.12)';
+            Chart.defaults.font.family = "'Comic Neue', 'Comic Sans MS', sans-serif";
+            Chart.defaults.font.weight = 'bold';
+        }
+    </script>
 
     <style>
-        body {
-            font-family: 'Plus Jakarta Sans', sans-serif;
+        @media print {
+            body { font-family: 'Comic Neue', sans-serif; }
         }
         @media print {
             .no-print {
@@ -72,11 +85,11 @@
                 <!-- Logo & Brand -->
                 <div class="flex items-center space-x-3">
                     <a href="{% if user.is_authenticated %}{% url 'dashboard_redirect' %}{% else %}{% url 'home' %}{% endif %}" class="flex items-center space-x-2.5 group">
-                        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-950 via-brand-800 to-brand-600 flex items-center justify-center text-white shadow-md shadow-brand-700/25 group-hover:scale-105 transition duration-150">
-                            <i data-lucide="credit-card" class="w-5 h-5 text-brand-200"></i>
+                        <div class="comic-logo-mark w-10 h-10 rounded-xl bg-brand-500 flex items-center justify-center transition duration-150">
+                            <i data-lucide="credit-card" class="w-5 h-5 text-black"></i>
                         </div>
                         <div>
-                            <span class="text-xl font-bold bg-gradient-to-r from-brand-950 via-brand-900 to-brand-700 bg-clip-text text-transparent">FlexiPay</span>
+                            <span class="comic-logo-text">FlexiPay</span>
                             <span class="hidden sm:inline-block ml-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-brand-800 border border-brand-200">BNPL Credit</span>
                         </div>
                     </a>
@@ -99,6 +112,9 @@
                                 </a>
                                 <a href="{% url 'admin_financial_reports' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'admin_financial_reports' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
                                     Financial Reports
+                                </a>
+                                <a href="{% url 'admin_categories' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'admin_categories' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
+                                    Categories
                                 </a>
                             {% else %}
                                 <a href="{% url 'borrower_dashboard' %}" class="px-3 py-2 rounded-lg {% if request.resolver_match.url_name == 'borrower_dashboard' %}bg-brand-50 text-brand-800 font-semibold{% else %}text-slate-600 hover:text-brand-900 hover:bg-brand-50/50{% endif %}">
@@ -181,6 +197,7 @@
                     <a href="{% url 'admin_loans_directory' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Loans</a>
                     <a href="{% url 'admin_repayments_ledger' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Collections</a>
                     <a href="{% url 'admin_financial_reports' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Reports</a>
+                    <a href="{% url 'admin_categories' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Categories</a>
                 {% else %}
                     <a href="{% url 'borrower_dashboard' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-800">Credit Dashboard</a>
                     <a href="{% url 'drawdown_create' %}" class="whitespace-nowrap px-2.5 py-1.5 rounded-lg">Apply Financing</a>

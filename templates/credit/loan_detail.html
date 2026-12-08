@@ -67,6 +67,35 @@
         </div>
     </div>
 
+    <!-- Loan Approval Panel -->
+    {% if loan.status == 'PENDING' %}
+        <div class="bg-amber-50 border border-amber-200 rounded-3xl p-6 space-y-4">
+            <div class="flex items-start space-x-3">
+                <i data-lucide="hourglass" class="w-5 h-5 text-amber-600 mt-0.5"></i>
+                <div class="text-xs text-amber-900">
+                    <p class="font-bold text-sm">Awaiting credit administrator approval</p>
+                    <p class="mt-1">Submitted {{ loan.created_at|date:"M d, Y H:i" }}. ₱{{ loan.purchase_amount|intcomma }} is on hold against the borrower's available credit. The credit line is only charged, and the installment schedule below only generated, once the loan is approved.</p>
+                </div>
+            </div>
+            {% if review_form %}
+                <form method="POST" action="{% url 'admin_loan_review' loan.reference_number %}" class="no-print space-y-3 pt-3 border-t border-amber-200">
+                    {% csrf_token %}
+                    <p class="text-xs text-amber-900">Borrower available credit: <span class="font-bold">₱{{ loan.borrower.credit_line.available_credit|intcomma }}</span> &bull; Repayment score: <span class="font-bold">{{ loan.borrower.repayment_score }}</span> &bull; Declared income: <span class="font-bold">₱{{ loan.borrower.monthly_income|intcomma }}/mo</span></p>
+                    {{ review_form.notes }}
+                    <div class="flex items-center space-x-2">
+                        <button type="submit" name="decision" value="APPROVE" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition">Approve Loan Conversion</button>
+                        <button type="submit" name="decision" value="REJECT" class="px-4 py-2 rounded-xl bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 font-bold text-xs transition">Reject</button>
+                    </div>
+                </form>
+            {% endif %}
+        </div>
+    {% elif loan.reviewed_at %}
+        <div class="rounded-2xl px-5 py-3 text-xs {% if loan.status == 'REJECTED' %}bg-slate-100 text-slate-700{% else %}bg-emerald-50 text-emerald-800{% endif %}">
+            {% if loan.status == 'REJECTED' %}Rejected{% else %}Approved{% endif %} on {{ loan.reviewed_at|date:"M d, Y H:i" }}{% if loan.reviewed_by %} by {{ loan.reviewed_by.username }}{% endif %}.
+            {% if loan.review_notes %}<span class="italic">"{{ loan.review_notes }}"</span>{% endif %}
+        </div>
+    {% endif %}
+
     <!-- Amortization Schedule Table -->
     <div class="space-y-4">
         <div class="flex items-center justify-between">
@@ -124,6 +153,12 @@
                                             <i data-lucide="check-circle" class="w-4 h-4 mr-1"></i> Paid
                                         </span>
                                     {% endif %}
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="9" class="py-8 px-4 text-center text-slate-400">
+                                    {% if loan.status == 'PENDING' %}The installment schedule will be generated when this loan is approved.{% elif loan.status == 'REJECTED' %}This financing request was rejected, so no schedule was created.{% else %}No installments found.{% endif %}
                                 </td>
                             </tr>
                         {% endfor %}

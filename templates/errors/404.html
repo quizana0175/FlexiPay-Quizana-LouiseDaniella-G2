@@ -3,13 +3,95 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Page not found | FlexiPay</title>
+    <title>404 – Can't Loan Here! | FlexiPay</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --ink:#030604; --panel:#142019; --g:#4ade80; --g2:#22c55e; --t:#cfe5d7; --muted:#86a493; --rose:#fb7185; --amber:#fbbf24; }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            padding: 2rem 1rem; color: var(--t);
+            font-family: 'Comic Neue', 'Comic Sans MS', sans-serif;
+            background: #0a110c radial-gradient(rgba(74,222,128,.08) 1.1px, transparent 1.6px) 0 0/13px 13px;
+        }
+        main {
+            position: relative; width: 100%; max-width: 34rem; text-align: center;
+            background: var(--panel); border: 3px solid var(--ink); border-radius: 26px;
+            box-shadow: 8px 8px 0 var(--ink), 8px 8px 0 1px rgba(74,222,128,.25);
+            padding: 3.25rem 2rem 2rem;
+        }
+        .burst {
+            position: absolute; top: -2.2rem; right: -1.4rem; width: 7.5rem; height: 7.5rem;
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'Bangers', cursive; font-size: 1.5rem; color: var(--ink); line-height: 1;
+            background: var(--amber); transform: rotate(12deg);
+            clip-path: polygon(50% 0,61% 17%,79% 6%,79% 26%,98% 25%,87% 42%,100% 55%,82% 63%,90% 82%,71% 79%,64% 98%,50% 85%,36% 98%,29% 79%,10% 82%,18% 63%,0 55%,13% 42%,2% 25%,21% 26%,21% 6%,39% 17%);
+            animation: wobble 2.4s ease-in-out infinite;
+        }
+        .code {
+            font-family: 'Bangers', cursive; font-size: clamp(5rem, 22vw, 8.5rem); line-height: .9;
+            color: var(--g); letter-spacing: .04em; margin: 0;
+            text-shadow: 4px 4px 0 var(--ink), 7px 7px 0 #166534;
+        }
+        h1 {
+            font-family: 'Bangers', cursive; font-weight: 400; font-size: clamp(1.9rem, 6vw, 2.6rem);
+            letter-spacing: .04em; margin: .6rem 0 .4rem; color: #effdf3; text-shadow: 3px 3px 0 var(--ink);
+        }
+        .lead { margin: 0 auto 1.6rem; max-width: 26rem; line-height: 1.5; font-size: 1.05rem; }
+        .slip {
+            text-align: left; background: #0f1913; border: 2.5px dashed #2e4a38; border-radius: 14px;
+            padding: 1rem 1.2rem; margin: 0 0 1.8rem; font-size: .92rem; position: relative;
+        }
+        .slip h2 { margin: 0 0 .6rem; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+        .row { display: flex; justify-content: space-between; gap: 1rem; padding: .28rem 0; border-bottom: 1px solid #1d2e24; }
+        .row:last-of-type { border-bottom: 0; }
+        .row span:first-child { color: var(--muted); }
+        .row span:last-child { font-weight: 700; text-align: right; word-break: break-all; }
+        .stamp {
+            position: absolute; right: .9rem; bottom: .7rem; transform: rotate(-14deg);
+            font-family: 'Bangers', cursive; font-size: 1.7rem; letter-spacing: .08em; color: var(--rose);
+            border: 3px solid var(--rose); border-radius: 8px; padding: 0 .5rem; opacity: .9;
+        }
+        .btn {
+            display: inline-block; background: var(--g2); color: var(--ink); font-weight: 700; text-decoration: none;
+            text-transform: uppercase; letter-spacing: .05em; padding: .85rem 1.5rem;
+            border: 3px solid var(--ink); border-radius: 14px; box-shadow: 5px 5px 0 var(--ink);
+            transition: transform .08s ease, box-shadow .08s ease, background .12s ease;
+        }
+        .btn:hover { background: var(--g); transform: translate(-2px,-2px); box-shadow: 7px 7px 0 var(--ink); }
+        .btn:active { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--ink); }
+        .fine { margin: 1.4rem 0 0; font-size: .78rem; color: var(--muted); }
+        @keyframes wobble { 0%,100% { transform: rotate(12deg) scale(1); } 50% { transform: rotate(4deg) scale(1.07); } }
+        @media (prefers-reduced-motion: reduce) { .burst { animation: none; } .btn { transition: none; } }
+        @media (max-width: 480px) { .burst { right: -.4rem; width: 6rem; height: 6rem; font-size: 1.2rem; } }
+    </style>
 </head>
 <body>
     <main>
-        <h1>Page not found</h1>
-        <p>The page you requested could not be found.</p>
-        <a href="/">Return to FlexiPay</a>
+        <div class="burst">KA-<br>BLOOEY!</div>
+
+        <p class="code">404</p>
+        <h1>Can't Loan Here!</h1>
+        <p class="lead">
+            You tried to borrow a page that doesn't exist. We checked under the couch cushions,
+            in the vault, and behind the admin's coffee mug. Nothing. Not even spare change.
+        </p>
+
+        <section class="slip" aria-label="Loan application result">
+            <h2>Loan Application #404</h2>
+            <div class="row"><span>Requested page</span><span>{{ request.path|default:"???" }}</span></div>
+            <div class="row"><span>Collateral offered</span><span>One (1) broken link</span></div>
+            <div class="row"><span>Interest rate</span><span>404% APR</span></div>
+            <div class="row"><span>Credit limit for this page</span><span>₱0.00 (maxed out)</span></div>
+            <div class="row"><span>Decision</span><span>&nbsp;</span></div>
+            <div class="stamp">DENIED</div>
+        </section>
+
+        <a class="btn" href="/">Pay it off &amp; go home</a>
+
+        <p class="fine">*No late fees were charged for this wrong turn. This time.</p>
     </main>
 </body>
 </html>

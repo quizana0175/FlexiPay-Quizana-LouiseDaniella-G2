@@ -60,10 +60,12 @@ class PurchaseDrawdownForm(forms.ModelForm):
             if credit_line.status != 'ACTIVE':
                 raise ValidationError(f"Your credit line is currently {credit_line.get_status_display()}. You cannot create new drawdowns at this time.")
 
-            available = credit_line.available_credit
+            available = credit_line.available_for_new_drawdown
             if amount > available:
+                held = credit_line.pending_hold_total
+                held_note = f" (₱{held:,.2f} is held by requests awaiting approval)" if held else ""
                 raise ValidationError(
-                    f"Order amount (₱{amount:,.2f}) exceeds your available credit line (₱{available:,.2f}). "
+                    f"Order amount (₱{amount:,.2f}) exceeds your available credit line (₱{available:,.2f}){held_note}. "
                     f"Please reduce the order amount or pay down outstanding balances to replenish your limit."
                 )
 
@@ -161,3 +163,40 @@ class AdjustCreditLimitForm(forms.ModelForm):
         if self.instance.pk and credit_limit < self.instance.utilized_balance:
             raise ValidationError("The credit limit cannot be lower than the currently utilized balance.")
         return credit_limit
+
+
+INPUT_CLASS = 'w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500'
+
+
+class ProductCategoryForm(forms.ModelForm):
+    class Meta:
+        model = ProductCategory
+        fields = ['name', 'code', 'description', 'icon']
+        widgets = {
+            'name': forms.TextInput(attrs={'class': INPUT_CLASS, 'placeholder': 'e.g., Mobile Phones'}),
+            'code': forms.TextInput(attrs={'class': INPUT_CLASS, 'placeholder': 'e.g., mobile-phones'}),
+            'description': forms.Textarea(attrs={'class': INPUT_CLASS, 'rows': 2}),
+            'icon': forms.TextInput(attrs={'class': INPUT_CLASS, 'placeholder': 'Lucide icon name, e.g., smartphone'}),
+        }
+        help_texts = {
+            'code': 'Short unique code (letters, numbers, hyphens).',
+        }
+
+
+class LoanReviewForm(forms.Form):
+    DECISIONS = (('APPROVE', 'Approve'), ('REJECT', 'Reject'))
+    decision = forms.ChoiceField(choices=DECISIONS)
+    notes = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={
+            'rows': 2,
+            'class': INPUT_CLASS,
+            'placeholder': 'Evaluation remarks (required when rejecting)',
+        }),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get('decision') == 'REJECT' and not cleaned.get('notes', '').strip():
+            self.add_error('notes', "Please give a reason for rejecting this loan.")
+        return cleaned

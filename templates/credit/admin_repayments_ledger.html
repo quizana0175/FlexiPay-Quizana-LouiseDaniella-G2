@@ -24,7 +24,7 @@
 
     <!-- Filter Form -->
     <form method="GET" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
             <div class="lg:col-span-2">
                 <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Search Receipt or Borrower</label>
                 <div class="relative">
@@ -47,7 +47,17 @@
                 </select>
             </div>
 
-            <div class="flex items-end space-x-2">
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Paid From</label>
+                <input type="date" name="date_from" value="{{ date_from }}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+            </div>
+
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1">Paid To</label>
+                <input type="date" name="date_to" value="{{ date_to }}" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 bg-white text-xs">
+            </div>
+
+            <div class="flex items-end space-x-2 lg:col-span-6 lg:justify-end">
                 <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-md shadow-brand-500/20 transition flex items-center justify-center">
                     <i data-lucide="filter" class="w-3.5 h-3.5 mr-1.5"></i> Filter Ledger
                 </button>

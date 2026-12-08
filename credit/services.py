@@ -3,6 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
+from accounts.models import User
 from .models import PurchaseDrawdown, InstallmentSchedule, RepaymentTransaction, CreditLine
 
 
@@ -50,12 +51,41 @@ class FinancingEngine:
             'monthly_installment': monthly_installment,
         }
 
+    # Delinquency rules
+    DEFAULT_THRESHOLD_DAYS = 60      # a loan becomes DEFAULTED once any installment is this many days past due
+    SCORE_PENALTY_POINTS = 20        # repayment score lost when an installment first goes overdue
+    SCORE_PENALTY_INTERVAL_DAYS = 30 # ...and again for every further 30 days it stays unpaid
+    MIN_SCORE = 300
+    MAX_SCORE = 850
+
+    @staticmethod
+    def calculate_late_penalty(total_due, days_late):
+        """Late penalty formula: 5% of the installment due plus ₱10 per day late."""
+        penalty = (Decimal(total_due) * Decimal('0.05')) + (Decimal(days_late) * Decimal('10.00'))
+        return penalty.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    @staticmethod
+    def penalty_is_locked(installment):
+        """True once a payment has been made after the due date (penalty is then fixed)."""
+        return installment.repayments.filter(payment_date__date__gt=installment.due_date).exists()
+
+    @classmethod
+    def prospective_penalty(cls, installment, today=None):
+        """Penalty that would apply if the installment were paid today."""
+        today = today or timezone.now().date()
+        days_late = (today - installment.due_date).days
+        if days_late <= 0 or cls.penalty_is_locked(installment):
+            return installment.late_penalty
+        return max(installment.late_penalty, cls.calculate_late_penalty(installment.total_due, days_late))
+
     @classmethod
     @transaction.atomic
     def create_drawdown(cls, borrower, merchant_name, order_number, category, item_description, purchase_amount, tenure_months):
         """
-        Execute drawdown against revolving credit line, generate amortization schedules,
-        and deduct drawn principal from real-time available credit limit.
+        Submit a purchase financing request against the revolving credit line.
+        The loan starts as PENDING (awaiting credit administrator approval). The amount is
+        held against the available limit so the borrower cannot over-apply, but the credit
+        line is only deducted and the amortization schedule only generated on approval.
         """
         try:
             credit_line = CreditLine.objects.select_for_update().get(borrower=borrower)
@@ -67,8 +97,9 @@ class FinancingEngine:
             raise ValueError("Purchase amount must be at least ₱100.00.")
         if amount != amount.quantize(Decimal('0.01')):
             raise ValueError("Purchase amount cannot have more than two decimal places.")
-        if amount > credit_line.available_credit:
-            raise ValueError(f"Amount ₱{amount:,.2f} exceeds available credit limit ₱{credit_line.available_credit:,.2f}")
+        available = credit_line.available_for_new_drawdown
+        if amount > available:
+            raise ValueError(f"Amount ₱{amount:,.2f} exceeds available credit limit ₱{available:,.2f}")
 
         if credit_line.status != 'ACTIVE':
             raise ValueError(f"Credit line is currently {credit_line.get_status_display()}. Purchases disabled.")
@@ -84,8 +115,7 @@ class FinancingEngine:
 
         sim = cls.calculate_simulation(amount, tenure_months)
 
-        # Create the PurchaseDrawdown record
-        loan = PurchaseDrawdown.objects.create(
+        return PurchaseDrawdown.objects.create(
             borrower=borrower,
             merchant_name=merchant_name,
             order_number=order_number,
@@ -98,17 +128,41 @@ class FinancingEngine:
             total_interest=sim['total_interest'],
             total_payable_amount=sim['total_payable'],
             monthly_installment=sim['monthly_installment'],
-            status='ACTIVE'
+            status='PENDING'
         )
+
+    @classmethod
+    @transaction.atomic
+    def approve_drawdown(cls, loan, approved_by=None, notes=''):
+        """
+        Approve a pending loan conversion: deduct the drawn principal from the revolving
+        credit line in real time and generate the amortization schedule (due dates count
+        from the approval date).
+        """
+        loan = PurchaseDrawdown.objects.select_for_update().get(pk=loan.pk)
+        if loan.status != 'PENDING':
+            raise ValueError(f"Only pending loans can be approved (this one is {loan.get_status_display()}).")
+        try:
+            credit_line = CreditLine.objects.select_for_update().get(borrower=loan.borrower)
+        except CreditLine.DoesNotExist as exc:
+            raise ValueError("No credit line is assigned to this account.") from exc
+        if credit_line.status != 'ACTIVE':
+            raise ValueError(f"Credit line is currently {credit_line.get_status_display()}. Approve after reactivating it.")
+        amount = loan.purchase_amount
+        if amount > credit_line.available_credit:
+            raise ValueError(
+                f"Amount ₱{amount:,.2f} exceeds the borrower's available credit ₱{credit_line.available_credit:,.2f}."
+            )
 
         # Deduct drawn principal from revolving credit limit in real time
         credit_line.utilized_balance = Decimal(str(credit_line.utilized_balance)) + amount
         credit_line.save()
 
         # Generate Amortization Installments
-        monthly_principal = (amount / Decimal(sim['tenure_months'])).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        monthly_interest = (sim['total_interest'] / Decimal(sim['tenure_months'])).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        monthly_fee = (sim['processing_fee'] / Decimal(sim['tenure_months'])).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        tenure = loan.tenure_months
+        monthly_principal = (amount / Decimal(tenure)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        monthly_interest = (loan.total_interest / Decimal(tenure)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        monthly_fee = (loan.processing_fee / Decimal(tenure)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
         accumulated_principal = Decimal('0.00')
         accumulated_interest = Decimal('0.00')
@@ -116,14 +170,14 @@ class FinancingEngine:
 
         today = timezone.now().date()
 
-        for i in range(1, sim['tenure_months'] + 1):
+        for i in range(1, tenure + 1):
             due_date = today + datetime.timedelta(days=30 * i)
 
             # Rounding adjustment on last installment
-            if i == sim['tenure_months']:
+            if i == tenure:
                 p_due = amount - accumulated_principal
-                int_due = sim['total_interest'] - accumulated_interest
-                fee_due = sim['processing_fee'] - accumulated_fee
+                int_due = loan.total_interest - accumulated_interest
+                fee_due = loan.processing_fee - accumulated_fee
             else:
                 p_due = monthly_principal
                 int_due = monthly_interest
@@ -132,8 +186,6 @@ class FinancingEngine:
                 accumulated_interest += int_due
                 accumulated_fee += fee_due
 
-            tot_due = p_due + int_due + fee_due
-
             InstallmentSchedule.objects.create(
                 loan=loan,
                 installment_number=i,
@@ -141,12 +193,107 @@ class FinancingEngine:
                 principal_amount=p_due,
                 interest_amount=int_due,
                 fee_amount=fee_due,
-                total_due=tot_due,
+                total_due=p_due + int_due + fee_due,
                 amount_paid=Decimal('0.00'),
                 status='PENDING'
             )
 
+        loan.status = 'ACTIVE'
+        loan.reviewed_by = approved_by
+        loan.reviewed_at = timezone.now()
+        loan.review_notes = notes or ''
+        loan.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'review_notes'])
         return loan
+
+    @classmethod
+    @transaction.atomic
+    def reject_drawdown(cls, loan, rejected_by=None, notes=''):
+        """Reject a pending loan conversion. Nothing was deducted, so the hold is simply released."""
+        loan = PurchaseDrawdown.objects.select_for_update().get(pk=loan.pk)
+        if loan.status != 'PENDING':
+            raise ValueError(f"Only pending loans can be rejected (this one is {loan.get_status_display()}).")
+        loan.status = 'REJECTED'
+        loan.reviewed_by = rejected_by
+        loan.reviewed_at = timezone.now()
+        loan.review_notes = notes or ''
+        loan.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'review_notes'])
+        return loan
+
+    @classmethod
+    @transaction.atomic
+    def sync_overdue_status(cls, today=None):
+        """
+        Delinquency sweep. Safe to run any number of times a day.
+        1. Unpaid installments past their due date become OVERDUE.
+        2. Late penalties on overdue installments are recalculated daily until the
+           first late payment locks them in.
+        3. Each overdue installment lowers the borrower's repayment score once when it
+           goes overdue and again for every further 30 days it stays unpaid.
+        4. Loans with an installment 60+ days past due become DEFAULTED and the
+           borrower's credit line is FROZEN; loans that catch up return to ACTIVE.
+        Returns a dict of counts for the management command.
+        """
+        today = today or timezone.now().date()
+        result = {'newly_overdue': 0, 'penalties_updated': 0, 'score_deductions': 0,
+                  'loans_defaulted': 0, 'loans_restored': 0}
+
+        result['newly_overdue'] = InstallmentSchedule.objects.filter(
+            status='PENDING', due_date__lt=today, loan__status__in=['ACTIVE', 'DEFAULTED'],
+        ).update(status='OVERDUE')
+
+        overdue = InstallmentSchedule.objects.select_for_update().filter(
+            status='OVERDUE', due_date__lt=today,
+        ).select_related('loan__borrower')
+        score_changes = {}
+        for inst in overdue:
+            days_late = (today - inst.due_date).days
+            changed = []
+
+            if not cls.penalty_is_locked(inst):
+                penalty = cls.calculate_late_penalty(inst.total_due, days_late)
+                if penalty > inst.late_penalty:
+                    inst.late_penalty = penalty
+                    changed.append('late_penalty')
+                    result['penalties_updated'] += 1
+
+            steps_due = 1 + days_late // cls.SCORE_PENALTY_INTERVAL_DAYS
+            if steps_due > inst.score_penalty_steps:
+                new_steps = steps_due - inst.score_penalty_steps
+                borrower_id = inst.loan.borrower_id
+                score_changes[borrower_id] = score_changes.get(borrower_id, 0) + new_steps
+                inst.score_penalty_steps = steps_due
+                changed.append('score_penalty_steps')
+                result['score_deductions'] += new_steps
+
+            if changed:
+                inst.save(update_fields=changed)
+
+        if score_changes:
+            for borrower in User.objects.select_for_update().filter(pk__in=score_changes):
+                drop = score_changes[borrower.pk] * cls.SCORE_PENALTY_POINTS
+                borrower.repayment_score = max(cls.MIN_SCORE, borrower.repayment_score - drop)
+                borrower.save(update_fields=['repayment_score'])
+
+        cutoff = today - datetime.timedelta(days=cls.DEFAULT_THRESHOLD_DAYS)
+        seriously_late = InstallmentSchedule.objects.exclude(status='PAID').filter(due_date__lte=cutoff)
+
+        late_loan_ids = set(seriously_late.values_list('loan_id', flat=True))
+
+        to_default = PurchaseDrawdown.objects.filter(status='ACTIVE', pk__in=late_loan_ids)
+        defaulted_borrowers = set(to_default.values_list('borrower_id', flat=True))
+        result['loans_defaulted'] = to_default.update(status='DEFAULTED')
+        if defaulted_borrowers:
+            CreditLine.objects.filter(
+                borrower_id__in=defaulted_borrowers, status='ACTIVE',
+            ).update(status='FROZEN', updated_at=timezone.now())
+
+        # A defaulted loan that has caught up (no installment 60+ days late) goes back to ACTIVE.
+        # The frozen credit line stays frozen until an administrator reactivates it.
+        result['loans_restored'] = PurchaseDrawdown.objects.filter(
+            status='DEFAULTED',
+        ).exclude(pk__in=late_loan_ids).update(status='ACTIVE')
+
+        return result
 
     @classmethod
     @transaction.atomic
@@ -181,10 +328,13 @@ class FinancingEngine:
         today = timezone.now().date()
 
         is_late = installment.due_date < today
-        if is_late and installment.late_penalty == Decimal('0.00'):
+        if is_late and not cls.penalty_is_locked(installment):
+            # The penalty keeps growing daily until the first late payment locks it in.
             days_late = (today - installment.due_date).days
-            penalty_calc = (installment.total_due * Decimal('0.05')) + (Decimal(days_late) * Decimal('10.00'))
-            installment.late_penalty = penalty_calc.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            installment.late_penalty = max(
+                installment.late_penalty,
+                cls.calculate_late_penalty(installment.total_due, days_late),
+            )
 
         outstanding = installment.current_total_payable
         if amount > outstanding:
@@ -196,7 +346,6 @@ class FinancingEngine:
             interest=Sum('interest_allocated'),
             penalty=Sum('penalty_allocated'),
         )
-        prior_payment_exists = prior_transactions.exists()
 
         # Apply each payment against the remaining balance in penalty-interest-principal order.
         penalty_due = max(
@@ -234,6 +383,10 @@ class FinancingEngine:
             installment.status = 'OVERDUE'
         else:
             installment.status = 'PENDING'
+        # Late installments cost score once; skip if the overdue sweep already charged it.
+        late_score_penalty = is_late and installment.score_penalty_steps == 0
+        if late_score_penalty:
+            installment.score_penalty_steps = 1
         installment.save()
 
         # Create Ledger Transaction Record
@@ -258,11 +411,11 @@ class FinancingEngine:
             credit_line.utilized_balance = current_util - principal_alloc
             credit_line.save()
 
-        if is_late and not prior_payment_exists:
-            borrower.repayment_score = max(300, borrower.repayment_score - 20)
+        if late_score_penalty:
+            borrower.repayment_score = max(cls.MIN_SCORE, borrower.repayment_score - cls.SCORE_PENALTY_POINTS)
         elif installment.status == 'PAID' and installment.late_penalty == Decimal('0.00'):
-            borrower.repayment_score = min(850, borrower.repayment_score + 15)
-        if (is_late and not prior_payment_exists) or (
+            borrower.repayment_score = min(cls.MAX_SCORE, borrower.repayment_score + 15)
+        if late_score_penalty or (
             installment.status == 'PAID' and installment.late_penalty == Decimal('0.00')
         ):
             borrower.save(update_fields=['repayment_score'])

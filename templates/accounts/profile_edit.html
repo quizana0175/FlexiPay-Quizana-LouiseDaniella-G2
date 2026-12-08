@@ -118,6 +118,13 @@
                     {{ form.id_document }}
                 </div>
             </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Upload Proof of Income</label>
+                {{ form.income_document }}
+                <p class="text-[11px] text-slate-400 mt-1">Payslip, certificate of employment, ITR, or bank statement. PDF, JPG, PNG or WEBP, up to 5 MB.</p>
+                {% if form.income_document.errors %}<p class="text-[11px] text-rose-600 mt-1">{{ form.income_document.errors|join:" " }}</p>{% endif %}
+            </div>
         </div>
 
         <div class="flex items-center justify-end space-x-3 pt-6 border-t border-slate-100">

@@ -5,7 +5,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import HttpResponse, JsonResponse
 from django.db import IntegrityError, transaction
-from django.db.models import Sum, Count, Q, Avg
+from django.db.models import Sum, Count, Q, Avg, F, DecimalField, ExpressionWrapper, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 import datetime
@@ -17,8 +18,26 @@ from .models import (
     CreditLine, PurchaseDrawdown, InstallmentSchedule,
     RepaymentTransaction, ProductCategory
 )
-from .forms import PurchaseDrawdownForm, RepaymentForm, AdjustCreditLimitForm
+from .forms import PurchaseDrawdownForm, RepaymentForm, AdjustCreditLimitForm, ProductCategoryForm, LoanReviewForm
 from .services import FinancingEngine
+
+
+def _parse_date(value):
+    """Parse a YYYY-MM-DD query parameter; return None when missing or invalid."""
+    if not value:
+        return None
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+PROGRESS_BUCKETS = {
+    'NOT_STARTED': 'Not started (0%)',
+    'EARLY': 'Under halfway (1-49%)',
+    'HALFWAY': 'Past halfway (50-99%)',
+    'PAID': 'Fully paid (100%)',
+}
 
 
 # ==============================================================================
@@ -32,13 +51,16 @@ def borrower_dashboard(request):
     Real-time revolving credit limit, available spending ceiling,
     active loan drawdowns, upcoming installment schedules, and repayment score.
     """
+    FinancingEngine.sync_overdue_status()
     borrower = request.user
+    borrower.refresh_from_db(fields=['repayment_score'])
     credit_line = getattr(borrower, 'credit_line', None)
+    pending_loans = PurchaseDrawdown.objects.filter(borrower=borrower, status='PENDING')
 
     # Active loans
     active_loans = PurchaseDrawdown.objects.filter(
         borrower=borrower,
-        status='ACTIVE'
+        status__in=['ACTIVE', 'DEFAULTED']
     ).select_related('category').prefetch_related('installments')[:5]
 
     # Upcoming installments (next 30 days)
@@ -59,6 +81,7 @@ def borrower_dashboard(request):
         'borrower': borrower,
         'credit_line': credit_line,
         'active_loans': active_loans,
+        'pending_loans': pending_loans,
         'upcoming_installments': upcoming_installments,
         'recent_payments': recent_payments,
         'total_active_drawn': total_active_drawn,
@@ -98,8 +121,9 @@ def drawdown_create(request):
                 )
                 messages.success(
                     request,
-                    f"Order financed successfully! Reference #{loan.reference_number}. "
-                    f"Your available credit line has been updated."
+                    f"Financing request submitted! Reference #{loan.reference_number}. "
+                    f"A credit administrator will review it; your installment schedule is "
+                    f"generated and your credit line is charged once it is approved."
                 )
                 return redirect('loan_detail', reference_number=loan.reference_number)
             except ValueError as e:
@@ -154,6 +178,7 @@ def loan_detail(request, reference_number):
     Detailed Amortization Schedule & Purchase Overview.
     Borrowers can only view their own loans; Admins can view any loan.
     """
+    FinancingEngine.sync_overdue_status()
     if request.user.is_credit_admin:
         loan = get_object_or_404(PurchaseDrawdown, reference_number=reference_number)
     else:
@@ -165,6 +190,7 @@ def loan_detail(request, reference_number):
         'loan': loan,
         'installments': installments,
         'today': timezone.now().date(),
+        'review_form': LoanReviewForm() if request.user.is_credit_admin and loan.status == 'PENDING' else None,
     }
     return render(request, 'credit/loan_detail.html', context)
 
@@ -188,10 +214,7 @@ def pay_installment(request, installment_id):
     # Calculate prospective late penalty if overdue
     today = timezone.now().date()
     days_late = max(0, (today - installment.due_date).days)
-    prospective_penalty = installment.late_penalty
-    if days_late > 0 and prospective_penalty == Decimal('0.00'):
-        penalty_calc = (installment.total_due * Decimal('0.05')) + (Decimal(days_late) * Decimal('10.00'))
-        prospective_penalty = penalty_calc.quantize(Decimal('0.01'))
+    prospective_penalty = FinancingEngine.prospective_penalty(installment, today)
     outstanding_due = installment.current_total_payable + max(
         Decimal('0.00'),
         prospective_penalty - installment.late_penalty,
@@ -291,6 +314,7 @@ def admin_dashboard(request):
     Portfolio overview, revolving credit limits, collection summaries,
     pending KYC reviews, and delinquency monitoring.
     """
+    FinancingEngine.sync_overdue_status()
     # 1. Portfolio Metrics
     total_borrowers = User.objects.filter(role='BORROWER').count()
     total_credit_limit = CreditLine.objects.aggregate(total=Sum('credit_limit'))['total'] or Decimal('0.00')
@@ -320,6 +344,10 @@ def admin_dashboard(request):
     pending_kyc_users = User.objects.filter(role='BORROWER', kyc_status='PENDING').order_by('date_joined')
     pending_kyc_count = pending_kyc_users.count()
 
+    # 4b. Loan conversions awaiting approval
+    pending_loans = PurchaseDrawdown.objects.filter(status='PENDING').select_related('borrower', 'category').order_by('created_at')
+    defaulted_loan_count = PurchaseDrawdown.objects.filter(status='DEFAULTED').count()
+
     # 5. Recent Drawdowns & Payments
     recent_drawdowns = PurchaseDrawdown.objects.select_related('borrower', 'category')[:6]
     recent_transactions = RepaymentTransaction.objects.select_related('borrower', 'installment__loan')[:6]
@@ -336,6 +364,9 @@ def admin_dashboard(request):
         'overdue_principal': overdue_principal,
         'pending_kyc_count': pending_kyc_count,
         'pending_kyc_users': pending_kyc_users[:5],
+        'pending_loans': pending_loans[:5],
+        'pending_loan_count': pending_loans.count(),
+        'defaulted_loan_count': defaulted_loan_count,
         'overdue_installments': overdue_installments[:5],
         'recent_drawdowns': recent_drawdowns,
         'recent_transactions': recent_transactions,
@@ -350,6 +381,7 @@ def admin_borrower_directory(request):
     Keyword search across name, email, phone, ID number,
     Filter by KYC Status, Credit Line Status, Delinquency, Score Range.
     """
+    FinancingEngine.sync_overdue_status()
     query = request.GET.get('q', '').strip()
     kyc_filter = request.GET.get('kyc_status', '')
     credit_status_filter = request.GET.get('credit_status', '')
@@ -379,6 +411,8 @@ def admin_borrower_directory(request):
 
     if delinquency_filter == 'DELINQUENT':
         borrowers = borrowers.filter(loans__installments__status='OVERDUE').distinct()
+    elif delinquency_filter == 'DEFAULTED':
+        borrowers = borrowers.filter(loans__status='DEFAULTED').distinct()
     elif delinquency_filter == 'CURRENT':
         borrowers = borrowers.exclude(loans__installments__status='OVERDUE').distinct()
 
@@ -401,6 +435,7 @@ def admin_borrower_detail(request, user_id):
     Profile details, KYC documents, revolving credit status,
     historical drawdowns, and repayment ledger.
     """
+    FinancingEngine.sync_overdue_status()
     borrower = get_object_or_404(User.objects.select_related('credit_line'), id=user_id, role='BORROWER')
     credit_line = getattr(borrower, 'credit_line', None)
     loans = borrower.loans.all().select_related('category').prefetch_related('installments')
@@ -485,12 +520,22 @@ def admin_loans_directory(request):
     Search and Filter across all purchase financing drawdowns:
     Reference, borrower, merchant, tenure (1, 3, 6 mo), status, category.
     """
+    FinancingEngine.sync_overdue_status()
     query = request.GET.get('q', '').strip()
     tenure_filter = request.GET.get('tenure', '')
     status_filter = request.GET.get('status', '')
     category_filter = request.GET.get('category', '')
+    progress_filter = request.GET.get('progress', '')
 
-    loans = PurchaseDrawdown.objects.select_related('borrower', 'category').prefetch_related('installments')
+    money = DecimalField(max_digits=14, decimal_places=2)
+    loans = PurchaseDrawdown.objects.select_related('borrower', 'category').prefetch_related('installments').annotate(
+        paid_total=Coalesce(Sum('installments__amount_paid'), Value(Decimal('0.00')), output_field=money),
+    ).annotate(
+        paid_pct=ExpressionWrapper(
+            F('paid_total') * Value(Decimal('100')) / F('total_payable_amount'),
+            output_field=DecimalField(max_digits=9, decimal_places=4),
+        )
+    )
 
     if query:
         loans = loans.filter(
@@ -511,6 +556,15 @@ def admin_loans_directory(request):
     if category_filter:
         loans = loans.filter(category_id=category_filter)
 
+    if progress_filter == 'NOT_STARTED':
+        loans = loans.filter(paid_total__lte=0)
+    elif progress_filter == 'EARLY':
+        loans = loans.filter(paid_total__gt=0, paid_pct__lt=50)
+    elif progress_filter == 'HALFWAY':
+        loans = loans.filter(paid_pct__gte=50, paid_pct__lt=100)
+    elif progress_filter == 'PAID':
+        loans = loans.filter(paid_pct__gte=100)
+
     categories = ProductCategory.objects.all()
 
     context = {
@@ -520,6 +574,9 @@ def admin_loans_directory(request):
         'tenure_filter': tenure_filter,
         'status_filter': status_filter,
         'category_filter': category_filter,
+        'progress_filter': progress_filter,
+        'progress_choices': list(PROGRESS_BUCKETS.items()),
+        'status_choices': PurchaseDrawdown.STATUS_CHOICES,
         'total_count': loans.count(),
     }
     return render(request, 'credit/admin_loans_directory.html', context)
@@ -533,6 +590,8 @@ def admin_repayments_ledger(request):
     """
     method_filter = request.GET.get('method', '')
     query = request.GET.get('q', '').strip()
+    date_from = _parse_date(request.GET.get('date_from'))
+    date_to = _parse_date(request.GET.get('date_to'))
 
     payments = RepaymentTransaction.objects.select_related(
         'borrower', 'installment__loan', 'logged_by'
@@ -540,6 +599,11 @@ def admin_repayments_ledger(request):
 
     if method_filter:
         payments = payments.filter(payment_method=method_filter)
+
+    if date_from:
+        payments = payments.filter(payment_date__date__gte=date_from)
+    if date_to:
+        payments = payments.filter(payment_date__date__lte=date_to)
 
     if query:
         payments = payments.filter(
@@ -556,6 +620,8 @@ def admin_repayments_ledger(request):
         'payments': payments,
         'method_filter': method_filter,
         'query': query,
+        'date_from': date_from.isoformat() if date_from else '',
+        'date_to': date_to.isoformat() if date_to else '',
         'total_amount': total_amount,
     }
     return render(request, 'credit/admin_repayments_ledger.html', context)
@@ -570,10 +636,14 @@ def admin_financial_reports(request):
     - Overdue Loan Register & Delinquency Tracking
     - Exportable to CSV & Printable Layout
     """
+    FinancingEngine.sync_overdue_status()
     today = timezone.now().date()
+    report_date = _parse_date(request.GET.get('date')) or today
+    if report_date > today:
+        report_date = today
 
-    # 1. Daily Collection Summary
-    today_txns = RepaymentTransaction.objects.filter(payment_date__date=today)
+    # 1. Daily Collection Summary (for the selected date, default today)
+    today_txns = RepaymentTransaction.objects.filter(payment_date__date=report_date)
     today_total = today_txns.aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00')
     today_principal = today_txns.aggregate(total=Sum('principal_allocated'))['total'] or Decimal('0.00')
     today_interest = today_txns.aggregate(total=Sum('interest_allocated'))['total'] or Decimal('0.00')
@@ -599,8 +669,8 @@ def admin_financial_reports(request):
     total_overdue_principal = overdue_installments.aggregate(total=Sum('principal_amount'))['total'] or Decimal('0.00')
     total_accrued_penalties = overdue_installments.aggregate(total=Sum('late_penalty'))['total'] or Decimal('0.00')
 
-    # Past 7 days collection trend
-    seven_days_ago = today - datetime.timedelta(days=6)
+    # 7-day collection trend ending on the selected date
+    seven_days_ago = report_date - datetime.timedelta(days=6)
     recent_collections_daily = []
     for d in range(7):
         cur_day = seven_days_ago + datetime.timedelta(days=d)
@@ -612,6 +682,8 @@ def admin_financial_reports(request):
 
     context = {
         'today': today,
+        'report_date': report_date,
+        'is_today': report_date == today,
         'today_total': today_total,
         'today_principal': today_principal,
         'today_interest': today_interest,
@@ -632,8 +704,10 @@ def admin_financial_reports(request):
 @credit_admin_required
 def export_collections_csv(request):
     """Export daily collections ledger to CSV."""
+    report_date = _parse_date(request.GET.get('date'))
+    stamp = report_date.strftime("%Y%m%d") if report_date else timezone.now().strftime("%Y%m%d")
     response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = f'attachment; filename="FlexiPay_Collections_{timezone.now().strftime("%Y%m%d")}.csv"'
+    response['Content-Disposition'] = f'attachment; filename="FlexiPay_Collections_{stamp}.csv"'
 
     writer = csv.writer(response)
     writer.writerow([
@@ -643,6 +717,8 @@ def export_collections_csv(request):
     ])
 
     payments = RepaymentTransaction.objects.select_related('borrower', 'installment__loan').order_by('-payment_date')
+    if report_date:
+        payments = payments.filter(payment_date__date=report_date)
     for p in payments:
         writer.writerow([
             p.reference_number,
@@ -665,6 +741,7 @@ def export_collections_csv(request):
 @credit_admin_required
 def export_overdue_csv(request):
     """Export overdue delinquency register to CSV."""
+    FinancingEngine.sync_overdue_status()
     response = HttpResponse(content_type='text/csv')
     response['Content-Disposition'] = f'attachment; filename="FlexiPay_Overdue_Register_{timezone.now().strftime("%Y%m%d")}.csv"'
 
@@ -694,3 +771,70 @@ def export_overdue_csv(request):
         ])
 
     return response
+
+
+@credit_admin_required
+@require_POST
+def admin_loan_review(request, reference_number):
+    """Approve or reject a pending loan conversion."""
+    loan = get_object_or_404(PurchaseDrawdown, reference_number=reference_number)
+    form = LoanReviewForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, f"Review not saved:{form.errors.as_text()}")
+        return redirect('loan_detail', reference_number=loan.reference_number)
+    decision = form.cleaned_data['decision']
+    notes = form.cleaned_data.get('notes', '')
+    try:
+        if decision == 'APPROVE':
+            FinancingEngine.approve_drawdown(loan, approved_by=request.user, notes=notes)
+            messages.success(
+                request,
+                f"Loan {loan.reference_number} approved. ₱{loan.purchase_amount:,.2f} was drawn from "
+                f"{loan.borrower.username}'s credit line and the installment schedule was generated."
+            )
+        else:
+            FinancingEngine.reject_drawdown(loan, rejected_by=request.user, notes=notes)
+            messages.success(request, f"Loan {loan.reference_number} rejected. The credit hold was released.")
+    except ValueError as e:
+        messages.error(request, f"Could not review loan: {e}")
+    return redirect('loan_detail', reference_number=loan.reference_number)
+
+
+@credit_admin_required
+def admin_categories(request):
+    """Manage product financing categories from the admin portal."""
+    edit_id = request.GET.get('edit') or request.POST.get('category_id')
+    instance = get_object_or_404(ProductCategory, pk=edit_id) if edit_id else None
+
+    if request.method == 'POST':
+        form = ProductCategoryForm(request.POST, instance=instance)
+        if form.is_valid():
+            category = form.save()
+            messages.success(request, f"Category '{category.name}' {'updated' if instance else 'created'}.")
+            return redirect('admin_categories')
+        messages.error(request, "Please correct the category details below.")
+    else:
+        form = ProductCategoryForm(instance=instance)
+
+    categories = ProductCategory.objects.annotate(loan_count=Count('loans'))
+    return render(request, 'credit/admin_categories.html', {
+        'form': form,
+        'editing': instance,
+        'categories': categories,
+    })
+
+
+@credit_admin_required
+@require_POST
+def admin_category_delete(request, category_id):
+    category = get_object_or_404(ProductCategory, pk=category_id)
+    if category.loans.exists():
+        messages.error(
+            request,
+            f"'{category.name}' is used by {category.loans.count()} loan(s) and cannot be deleted. Rename it instead."
+        )
+    else:
+        name = category.name
+        category.delete()
+        messages.success(request, f"Category '{name}' deleted.")
+    return redirect('admin_categories')

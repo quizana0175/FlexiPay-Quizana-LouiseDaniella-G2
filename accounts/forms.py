@@ -165,7 +165,7 @@ class UserProfileUpdateForm(forms.ModelForm):
             'first_name', 'last_name', 'email', 'phone_number',
             'address', 'date_of_birth', 'profile_photo',
             'employment_status', 'employer_name', 'monthly_income',
-            'id_type', 'id_number', 'id_document'
+            'id_type', 'id_number', 'id_document', 'income_document'
         ]
         widgets = {
             'first_name': forms.TextInput(attrs={'class': 'w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500'}),
@@ -181,7 +181,16 @@ class UserProfileUpdateForm(forms.ModelForm):
             'id_type': forms.Select(attrs={'class': 'w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 bg-white'}),
             'id_number': forms.TextInput(attrs={'class': 'w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500'}),
             'id_document': forms.FileInput(attrs={'class': 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100'}),
+            'income_document': forms.FileInput(attrs={'accept': '.pdf,.jpg,.jpeg,.png,.webp', 'class': 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100'}),
         }
+
+    MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+    def clean_income_document(self):
+        document = self.cleaned_data.get('income_document')
+        if document and getattr(document, 'size', 0) > self.MAX_UPLOAD_BYTES:
+            raise ValidationError("Proof of income must be 5 MB or smaller.")
+        return document
 
     def clean_email(self):
         email = self.cleaned_data.get('email')

@@ -88,6 +88,19 @@ class CreditLine(models.Model):
         return max(Decimal('0.00'), avail)
 
     @property
+    def pending_hold_total(self):
+        """Principal requested in drawdowns still awaiting admin approval."""
+        total = PurchaseDrawdown.objects.filter(
+            borrower_id=self.borrower_id, status='PENDING'
+        ).aggregate(total=models.Sum('purchase_amount'))['total']
+        return total or Decimal('0.00')
+
+    @property
+    def available_for_new_drawdown(self):
+        """Available credit minus requests already waiting for approval."""
+        return max(Decimal('0.00'), self.available_credit - self.pending_hold_total)
+
+    @property
     def utilization_rate(self):
         if self.credit_limit > 0:
             rate = (self.utilized_balance / self.credit_limit) * Decimal('100.0')
@@ -113,9 +126,11 @@ class PurchaseDrawdown(models.Model):
     )
 
     STATUS_CHOICES = (
+        ('PENDING', 'Pending Approval'),
         ('ACTIVE', 'Active / Ongoing'),
         ('COMPLETED', 'Fully Paid'),
         ('DEFAULTED', 'Delinquent / Overdue'),
+        ('REJECTED', 'Rejected'),
         ('CANCELLED', 'Cancelled'),
     )
 
@@ -171,7 +186,16 @@ class PurchaseDrawdown(models.Model):
         default=Decimal('0.00'),
         validators=[MinValueValidator(Decimal('0.00'))],
     )
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='ACTIVE')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviewed_loans'
+    )
+    reviewed_at = models.DateTimeField(blank=True, null=True)
+    review_notes = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(blank=True, null=True)
 
@@ -228,6 +252,8 @@ class PurchaseDrawdown(models.Model):
     @property
     def status_badge_class(self):
         badges = {
+            'PENDING': 'bg-amber-100 text-amber-800 border-amber-300',
+            'REJECTED': 'bg-slate-200 text-slate-700 border-slate-300',
             'ACTIVE': 'bg-blue-100 text-blue-800 border-blue-300',
             'COMPLETED': 'bg-emerald-100 text-emerald-800 border-emerald-300',
             'DEFAULTED': 'bg-rose-100 text-rose-800 border-rose-300',
@@ -258,6 +284,9 @@ class InstallmentSchedule(models.Model):
     amount_paid = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0.00'), validators=[MinValueValidator(Decimal('0.00'))])
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
     paid_date = models.DateTimeField(blank=True, null=True)
+    # How many repayment-score deductions this installment has caused while unpaid
+    # (one when it first goes overdue, one more for every further 30 days).
+    score_penalty_steps = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         verbose_name = 'Installment Schedule'

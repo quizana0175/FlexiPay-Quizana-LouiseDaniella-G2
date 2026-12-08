@@ -4,6 +4,19 @@
 > **Technology Stack**: Full Stack Django (Django ORM, Authentication, and Django Templates) + PostgreSQL / Supabase.  
 > **Styling**: Tailwind CSS (via CDN) + Lucide Icons + Chart.js + Print Layouts (`@media print`).
 
+## 🌐 Live Deployment
+
+**🔗 https://flexipay-3ova.onrender.com**
+
+| | |
+|---|---|
+| Hosting | Render (free web service, deployed from the `main` branch, served over HTTPS) |
+| Database | Supabase PostgreSQL (hosted) |
+| Uploads | Supabase Storage (private bucket) |
+| Health check | https://flexipay-3ova.onrender.com/healthz/ |
+
+> The free Render plan sleeps after ~15 idle minutes, so the first visit can take 30–60 seconds to load.
+
 ---
 
 ## 🚀 Key System Features
@@ -122,7 +135,9 @@ Run the built-in seed command:
 python manage.py seed_flexipay
 ```
 
-### 3. Demo User Accounts (Pre-configured)
+### 3. Test Accounts per Role
+
+These are **test accounts with test passwords only**. They work on the live site (https://flexipay-3ova.onrender.com/login/) and after running the seed command locally.
 
 | Role | Username | Password | Purpose & Key Highlights |
 | :--- | :--- | :--- | :--- |
@@ -131,7 +146,7 @@ python manage.py seed_flexipay
 | **Pending Borrower** | `juan_delacruz` | `Borrower123!` | KYC pending evaluation for admin to approve. |
 | **Delinquent Borrower** | `robert_lim` | `Borrower123!` | Overdue installment (14 DPD) to test late penalty calculation, delinquency reports, and collection receipts. |
 
-*(Note: Sign in at `/login/` using the username (or email) and password above. Use `credit_admin` to test admin features, `maria_santos` for the normal borrower flow, `juan_delacruz` for KYC approval, and `robert_lim` for late penalties & collections.)*
+*(Note: Sign in at [`/login/`](https://flexipay-3ova.onrender.com/login/) using the username (or email) and password above. Use `credit_admin` to test admin features, `maria_santos` for the normal borrower flow, `juan_delacruz` for KYC approval, and `robert_lim` for late penalties & collections.)*
 
 ### 4. Run the Development Server
 ```bash
@@ -147,35 +162,44 @@ The Django test suite covers registration, authentication, role access, profile 
 
 ---
 
-## ☁️ Deploying to Render
+## ☁️ Deployment Steps Followed (Render + Supabase)
 
-The repo includes everything Render needs: `render.yaml` (Blueprint), `build.sh` (install → `collectstatic` → `migrate`), `.python-version`, and `gunicorn` / `whitenoise` in `requirements.txt`.
+### 1. Production settings (branch `deploy/production-settings`)
+- Added `gunicorn` (production server), `whitenoise` (static files) and `django-storages` (Supabase Storage) to `requirements.txt`.
+- `settings.py` reads `SECRET_KEY`, `DEBUG` and the database credentials **only from environment variables**. Nothing secret is in the code; `.env` is git-ignored and `.env.sample` documents every variable.
+- `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` automatically include the Render domain (`RENDER_EXTERNAL_HOSTNAME`).
+- With `DEBUG=False`: secure session/CSRF cookies and `SECURE_PROXY_SSL_HEADER` for Render's HTTPS proxy.
+- Uploads (profile photos, KYC and income documents) go to a **private** Supabase Storage bucket, because Render's disk is wiped on every deploy. Files are still served only through FlexiPay's permission-checked views.
+- Added `/healthz/` (runs `SELECT 1`) for uptime monitoring.
+- Added `render.yaml` (Blueprint), `build.sh` (`pip install` → `collectstatic` → `migrate`) and `.python-version` (3.13).
 
-### 1. Create a Supabase Storage bucket (for uploads)
-Render's disk is wiped on every deploy, so profile photos and KYC documents are stored in Supabase Storage.
-1. Supabase Dashboard → **Storage** → **New bucket** → e.g. `flexipay-media`. Keep **Public bucket OFF**: FlexiPay serves files through its own permission-checked pages.
-2. **Storage → S3 Configuration**: copy the **Endpoint** and **Region**, then click **New access key** and copy the **Access Key ID** and **Secret Access Key**.
+### 2. Git workflow
+`deploy/<task>` or `fix/<issue>` branch → Pull Request into `develop` → Pull Request from `develop` into `main`. Render deploys automatically from `main`.
 
-### 2. Deploy the Blueprint
-1. Push the project to GitHub.
-2. Render Dashboard → **New** → **Blueprint** → pick the repo.
-   *If `manage.py` is inside a sub-folder of the repo, uncomment `rootDir` in `render.yaml` first.*
-3. Render asks for the secret values:
+### 3. Supabase
+1. **Database:** used the **Session pooler** connection string (Dashboard → Connect). The direct `db.<ref>.supabase.co` host is IPv6-only and is not reachable from Render.
+2. **Storage:** Storage → **New bucket** `flexipay-media` with **Public OFF**, then Storage → **S3 Configuration** to copy the endpoint and region and create an S3 access key.
+
+### 4. Render
+1. Render Dashboard → **New** → **Blueprint** → selected this repository (`render.yaml` sets branch `main`, `bash build.sh`, `gunicorn flexipay_project.wsgi:application`, health check `/healthz/`).
+2. Entered the secret environment variables in Render (never committed):
 
 | Variable | Value |
 |---|---|
-| `DATABASE_URL` | Supabase **Session pooler** connection string (same as your local `.env`) |
-| `SUPABASE_STORAGE_BUCKET` | Bucket name, e.g. `flexipay-media` |
-| `SUPABASE_S3_ENDPOINT` | Endpoint from Storage → S3 Configuration |
-| `SUPABASE_S3_REGION` | Region from the same page |
-| `SUPABASE_S3_ACCESS_KEY_ID` / `SUPABASE_S3_SECRET_ACCESS_KEY` | The access key you created |
+| `DATABASE_URL` | Supabase Session pooler connection string |
+| `SUPABASE_STORAGE_BUCKET` | `flexipay-media` |
+| `SUPABASE_S3_ENDPOINT` / `SUPABASE_S3_REGION` | From Storage → S3 Configuration |
+| `SUPABASE_S3_ACCESS_KEY_ID` / `SUPABASE_S3_SECRET_ACCESS_KEY` | The S3 access key |
 
-`SECRET_KEY` is generated automatically, `DEBUG` is set to `False`, and the `*.onrender.com` address is added to `ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` automatically.
+   `SECRET_KEY` is generated by Render; `DEBUG` is `False`.
+3. The build ran `collectstatic` and `migrate`, so all migrations are applied to the Supabase database.
 
-> **Free plan note:** the service sleeps after ~15 minutes without visitors; the next visit takes 30–60 seconds to wake it up. Open the site a minute before a demo.
+### 5. Verification on the live site
+- ✅ Opens publicly over **HTTPS**; `http://` redirects to `https://`.
+- ✅ `/healthz/` returns `ok` (database reachable).
+- ✅ Test accounts for each role log in and reach their dashboards (`credit_admin` → admin portal, borrowers → borrower dashboard).
+- ✅ Invalid URLs (e.g. `/this-is-fake/`) show the custom **"Can't Loan Here!"** 404 page, not the Django debug page.
+- ✅ Static files load (e.g. Django admin CSS via WhiteNoise).
 
-### 3. Keep it online until grades are released
-Supabase pauses free projects after about a week with no database activity, and Render's free plan sleeps after ~15 idle minutes. `/healthz/` runs one tiny database query, so pinging it regularly prevents both.
-1. Create a free account at [UptimeRobot](https://uptimerobot.com) (or any uptime monitor).
-2. **Add New Monitor** → type **HTTP(s)** → URL `https://<your-app>.onrender.com/healthz/` → interval **10 minutes**.
-3. It should report `ok`. A `503` means the database is unreachable: check the Supabase dashboard (and click **Restore** if the project was paused).
+### 6. Keeping it online
+Supabase pauses free projects after about a week without database activity, and Render's free plan sleeps when idle. An [UptimeRobot](https://uptimerobot.com) HTTP(s) monitor pings https://flexipay-3ova.onrender.com/healthz/ every 10 minutes, which prevents both.
